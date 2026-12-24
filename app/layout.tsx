@@ -9,8 +9,15 @@ const anton = Anton({ subsets: ["latin"], weight: "400", variable: "--font-displ
 const pacifico = Pacifico({ subsets: ["latin"], weight: "400", variable: "--font-script" });
 
 export const metadata: Metadata = {
-  title: "Collager — living collages for reels",
-  description: "Turn up to 25 photos and clips into a 1080×1920 reel with story-style text.",
+  title: "collager25 — 25 frames, one story",
+  description: "Turn up to 25 photos and clips into a 1080×1920 reel or a single living collage, with story-style text.",
+  applicationName: "collager25",
+  appleWebApp: { title: "collager25", capable: true, statusBarStyle: "black-translucent" },
+  openGraph: {
+    title: "collager25",
+    description: "25 frames, one story. Living collages and reels, made in your browser.",
+    type: "website",
+  },
 };
 
 export const viewport: Viewport = { themeColor: "#0b0a10" };

@@ -44,13 +44,28 @@ h1, h2, h3 { margin: 0; }
   border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; gap: 12px; align-items: center; }
-.brand h1 { font-family: var(--font-serif); font-style: italic; font-weight: 600; font-size: 24px; letter-spacing: -0.01em; }
-.brand p { margin: 0; color: var(--muted); font-size: 12px; letter-spacing: 0.06em; text-transform: lowercase; }
-.logo { position: relative; width: 34px; height: 34px; }
-.logo i { position: absolute; width: 20px; height: 26px; border-radius: 4px; border: 2px solid #fff; background: var(--grad); }
-.logo i:nth-child(1) { left: 0; top: 6px; transform: rotate(-12deg); opacity: 0.7; }
-.logo i:nth-child(2) { left: 7px; top: 3px; transform: rotate(4deg); opacity: 0.85; }
-.logo i:nth-child(3) { left: 13px; top: 2px; transform: rotate(14deg); }
+.brand h1 { margin: 0; line-height: 1; }
+.brand p {
+  margin: 5px 0 0; color: var(--muted); font-family: var(--font-mono);
+  font-size: 10.5px; letter-spacing: 0.18em; text-transform: uppercase;
+}
+.logo-mark { flex: none; filter: drop-shadow(0 4px 14px rgba(255, 79, 139, 0.35)); transition: transform 0.4s cubic-bezier(.2,1.4,.4,1); }
+.brand:hover .logo-mark { transform: rotate(-8deg) scale(1.06); }
+
+/* Wordmark: editorial italic + a "25" exposure-counter sticker. */
+.wordmark { display: inline-flex; align-items: flex-start; gap: 3px; white-space: nowrap; }
+.wm-word {
+  font-family: var(--font-serif); font-style: italic; font-weight: 600;
+  font-size: 26px; letter-spacing: -0.02em; line-height: 1;
+}
+.wm-25 {
+  font-family: var(--font-display); font-weight: 400; font-size: 15px; line-height: 1;
+  color: #160b12; background: var(--grad);
+  padding: 3px 6px 2px; border-radius: 6px;
+  transform: rotate(-7deg) translateY(-5px);
+  box-shadow: 0 3px 12px rgba(255, 79, 139, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+  letter-spacing: 0.02em;
+}
 .top-actions { display: flex; gap: 16px; align-items: center; }
 .spec { color: var(--muted); font-size: 12px; font-family: var(--font-mono); }
 
@@ -354,8 +369,9 @@ section { margin-bottom: 20px; }
   .phone, .workspace.still-mode .phone { height: min(64svh, 640px); }
   .library, .inspector { border: 0; border-top: 1px solid var(--line); overflow: visible; }
   .spec, .brand p { display: none; }
-  .brand h1 { font-size: 20px; }
-  .logo { transform: scale(0.85); }
+  .wm-word { font-size: 22px; }
+  .wm-25 { font-size: 13px; }
+  .logo-mark { width: 30px; height: 30px; }
   .mode-toggle { width: 120px; }
   .top-actions .primary { padding: 9px 14px; font-size: 13px; white-space: nowrap; }
   .empty-add { display: inline-block; }

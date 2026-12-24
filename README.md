@@ -1,6 +1,6 @@
-# Collager
+# collager25
 
-Living photo collages exported as 1080×1920 silent reels, built with Next.js.
+**25 frames · one story.** Living photo collages and 1080×1920 silent reels, built with Next.js.
 
 ```bash
 npm install

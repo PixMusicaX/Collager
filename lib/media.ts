@@ -156,10 +156,10 @@ function once(el: HTMLElement, ev: string, timeout = 15000) {
 }
 
 function videoPool() {
-  let pool = document.getElementById("collager-video-pool");
+  let pool = document.getElementById("collager25-video-pool");
   if (!pool) {
     pool = document.createElement("div");
-    pool.id = "collager-video-pool";
+    pool.id = "collager25-video-pool";
     pool.setAttribute("aria-hidden", "true");
     pool.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none;";
     document.body.appendChild(pool);

@@ -200,7 +200,7 @@ function drawContactSheet(ctx: CanvasRenderingContext2D, tiles: Tile[], fonts: F
   ctx.fillStyle = "#ff9a3c";
   ctx.font = `700 26px ${fonts.mono}`;
   ctx.textBaseline = "middle";
-  ctx.fillText(`◂ COLLAGER 400 · ${tiles.length} EXP`, x + 56, y + 46);
+  ctx.fillText(`◂ COLLAGER25 · 400 · ${tiles.length} EXP`, x + 56, y + 46);
   ctx.font = `700 22px ${fonts.mono}`;
   tiles.forEach((t, i) => ctx.fillText(`${i + 1}${i % 2 ? "A" : ""} ▸`, t.x + 2, t.y + t.h + 24));
   ctx.restore();

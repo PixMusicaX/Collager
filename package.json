@@ -1,7 +1,7 @@
 {
-  "name": "collager",
+  "name": "collager25",
   "version": "1.0.0",
-  "description": "Collager — living photo collages exported as 1080x1920 reels",
+  "description": "collager25 — 25 frames, one story: living collages and 1080x1920 reels",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

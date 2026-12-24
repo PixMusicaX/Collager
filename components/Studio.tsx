@@ -7,6 +7,7 @@ import { exportReel, type ExportResult } from "@/lib/export";
 import { disposeMedia, importFile, isAppleMobile, isImage, isVideo } from "@/lib/media";
 import type { FontSet } from "@/lib/text";
 import { MAX_ITEMS, MAX_PER_SCENE, type CollageScene, type ReelStructure, type MediaItem, type ModeId, type Project, type Scene, type StillSettings, type TextScene, type Timeline } from "@/lib/types";
+import { LogoMark, Wordmark } from "./Brand";
 import { Inspector, StillInspector } from "./Inspector";
 import { stillDuration } from "@/lib/still";
 import { Library } from "./Library";
@@ -80,9 +81,9 @@ export function Studio() {
   // If the tab died mid-import last time (iOS does that when memory runs out), say so.
   useEffect(() => {
     try {
-      const n = sessionStorage.getItem("collager-importing");
+      const n = sessionStorage.getItem("collager25-importing");
       if (n) {
-        sessionStorage.removeItem("collager-importing");
+        sessionStorage.removeItem("collager25-importing");
         setErrors([`The last import of ${n} file(s) was interrupted, probably by the browser running out of memory. Try adding fewer at a time.`]);
       }
     } catch { /* private mode */ }
@@ -99,7 +100,7 @@ export function Studio() {
     setErrors(errs);
     if (!batch.length) { setBusy(null); return; }
     setBusy({ done: 0, total: batch.length });
-    try { sessionStorage.setItem("collager-importing", String(batch.length)); } catch { /* ignore */ }
+    try { sessionStorage.setItem("collager25-importing", String(batch.length)); } catch { /* ignore */ }
     const added: MediaItem[] = [];
     // Decode a few at a time: HEIC conversion is heavy.
     let next = 0, done = 0;
@@ -117,7 +118,7 @@ export function Studio() {
     // Phones decode one at a time: a few 48 MP photos at once can exceed iOS memory.
     await Promise.all(isAppleMobile() ? [worker()] : [worker(), worker(), worker()]);
     const ok = added.filter(Boolean);
-    try { sessionStorage.removeItem("collager-importing"); } catch { /* ignore */ }
+    try { sessionStorage.removeItem("collager25-importing"); } catch { /* ignore */ }
     setBusy(null);
     if (!ok.length) return;
     setProject((p) => {
@@ -328,7 +329,7 @@ export function Studio() {
     setExporting({ progress: 0, abort });
     try {
       const r = await exportReel(project, timeline, fonts, (progress) => setExporting((e) => (e ? { ...e, progress } : e)), abort.signal);
-      const name = `collager-${project.mode === "still" ? "still" : "reel"}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}.${r.ext}`;
+      const name = `collager25-${project.mode === "still" ? "still" : "reel"}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}.${r.ext}`;
       // Built up front so the share sheet opens straight from the tap (iOS requires that).
       const file = new File([r.blob], name, { type: r.blob.type });
       const canShare = typeof navigator !== "undefined" && !!navigator.canShare?.({ files: [file] });
@@ -344,10 +345,10 @@ export function Studio() {
     <div className="studio">
       <header className="topbar">
         <div className="brand">
-          <span className="logo" aria-hidden><i /><i /><i /></span>
+          <LogoMark />
           <div>
-            <h1>Collager</h1>
-            <p>living collages for reels</p>
+            <h1><Wordmark /></h1>
+            <p>25 frames · one story</p>
           </div>
         </div>
         <div className="seg mode-toggle" role="tablist" aria-label="Mode">
