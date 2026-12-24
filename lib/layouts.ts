@@ -107,25 +107,57 @@ export function computeLayout(layout: LayoutId, aspects: number[], seed: number)
       };
     }
     case "grid": {
-      const g = 24, top = 300, w = (REEL_W - 2 * M - g) / 2, h = (REEL_H - top * 2 - g) / 2;
+      // 4 → 2×2, 5–6 → 2×3, 7–8 → 2×4, 9 → 3×3; an incomplete last row is centred.
+      const n = Math.max(4, Math.min(9, aspects.length));
+      const cols = n === 9 ? 3 : 2;
+      const rows = Math.ceil(n / cols);
+      const g = n > 6 ? 18 : 24;
+      const top = n <= 4 ? 300 : 230;
+      const w = (REEL_W - 2 * M - g * (cols - 1)) / cols;
+      const h = (REEL_H - 2 * top - g * (rows - 1)) / rows;
       return {
-        tiles: [0, 1, 2, 3].map((i) =>
-          base({ x: M + (i % 2) * (w + g), y: top + Math.floor(i / 2) * (h + g), w, h, entrance: "pop" }, [0, 1, 3, 2][i], 0.1),
-        ),
+        tiles: Array.from({ length: n }, (_, i) => {
+          const row = Math.floor(i / cols), col = i % cols;
+          const inRow = row === rows - 1 ? n - row * cols : cols;
+          const offset = ((cols - inRow) * (w + g)) / 2;
+          // Tiles pop in as a diagonal wave.
+          return base({
+            x: M + offset + col * (w + g), y: top + row * (h + g), w, h,
+            entrance: "pop", radius: n > 6 ? 24 : 36, delay: (row + col) * (n > 4 ? 0.08 : 0.1),
+          }, i);
+        }),
         drift: 0,
       };
     }
     case "scatter": {
       const n = aspects.length;
-      const pw = n >= 5 ? 520 : 580;
+      let spots: number[][];
+      let pw: number;
+      if (n <= 5) {
+        pw = n >= 5 ? 520 : 580;
+        spots = (
+          n <= 3
+            ? [[0.36, 0.3], [0.64, 0.5], [0.4, 0.7]]
+            : n === 4
+              ? [[0.32, 0.28], [0.68, 0.37], [0.34, 0.62], [0.67, 0.72]]
+              : [[0.3, 0.27], [0.7, 0.33], [0.32, 0.64], [0.69, 0.72], [0.5, 0.48]]
+        ).slice(0, n);
+      } else {
+        // 6–9: a jittered grid of smaller prints that still overlap like a pile.
+        const cols = n <= 6 ? 2 : 3, rows = Math.ceil(n / cols);
+        const ax = 110, ay = 250, aw = REEL_W - 220, ah = REEL_H - 560;
+        const cw = aw / cols, ch = ah / rows;
+        pw = Math.min(500, cw * (cols === 2 ? 1.12 : 1.3));
+        spots = Array.from({ length: n }, (_, i) => {
+          const row = Math.floor(i / cols), col = i % cols;
+          const inRow = row === rows - 1 ? n - row * cols : cols;
+          const off = ((cols - inRow) * cw) / 2;
+          return [(ax + off + (col + 0.5) * cw + (r() - 0.5) * cw * 0.3) / REEL_W, (ay + (row + 0.5) * ch + (r() - 0.5) * ch * 0.25) / REEL_H];
+        });
+      }
       const ph = pw * 1.2;
-      const spots = (
-        n <= 3
-          ? [[0.36, 0.3], [0.64, 0.5], [0.4, 0.7]]
-          : n === 4
-            ? [[0.32, 0.28], [0.68, 0.37], [0.34, 0.62], [0.67, 0.72]]
-            : [[0.3, 0.27], [0.7, 0.33], [0.32, 0.64], [0.69, 0.72], [0.5, 0.48]]
-      ).slice(0, n);
+      // More prints drop faster so the last one still lands early in the scene.
+      const stagger = Math.min(0.3, 1.5 / n);
       return {
         tiles: spots.map(([cx, cy], i) =>
           base(
@@ -140,7 +172,7 @@ export function computeLayout(layout: LayoutId, aspects: number[], seed: number)
               entrance: "drop",
             },
             i,
-            0.3,
+            stagger,
           ),
         ),
         drift: 18,

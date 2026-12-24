@@ -255,6 +255,49 @@ export function Studio() {
     });
   }, []);
 
+  /**
+   * Sets how many photos a scene holds. Photos keep their order: extra ones
+   * come from the scenes after it, surplus ones flow on into the next scene.
+   */
+  const onSceneCount = useCallback((sceneId: string, count: number) => {
+    setProject((p) => {
+      const scenes = [...p.scenes];
+      const si = scenes.findIndex((s) => s.id === sceneId);
+      const scene = scenes[si];
+      const n = Math.max(1, Math.min(MAX_PER_SCENE, count));
+      if (!scene || scene.kind !== "collage" || n === scene.mediaIds.length) return p;
+      const ids = [...scene.mediaIds];
+
+      if (n > ids.length) {
+        // Pull from following collage scenes, front first; drop any that empty out.
+        for (let j = si + 1; j < scenes.length && ids.length < n; j++) {
+          const s = scenes[j];
+          if (s.kind !== "collage") continue;
+          const take = s.mediaIds.slice(0, n - ids.length);
+          ids.push(...take);
+          const rest = s.mediaIds.slice(take.length);
+          scenes[j] = rest.length ? fixLayout({ ...s, mediaIds: rest }) : ({ ...s, mediaIds: [] } as CollageScene);
+        }
+      } else {
+        // Push the surplus forward: into the next collage scene if it has room, else a new scene right after.
+        const surplus = ids.splice(n);
+        let j = si + 1;
+        while (j < scenes.length && scenes[j].kind !== "collage") j++;
+        const next = scenes[j];
+        if (next?.kind === "collage" && next.mediaIds.length + surplus.length <= MAX_PER_SCENE) {
+          scenes[j] = fixLayout({ ...next, mediaIds: [...surplus, ...next.mediaIds] });
+        } else {
+          scenes.splice(si + 1, 0, fixLayout({
+            id: uid("s"), kind: "collage", mediaIds: surplus, layout: scene.layout, seed: Math.floor(Math.random() * 1e9),
+          }));
+        }
+      }
+      scenes[si] = fixLayout({ ...scene, mediaIds: ids });
+      const cleaned = scenes.filter((s) => s.kind !== "collage" || s.mediaIds.length > 0);
+      return { ...p, scenes: cleaned, order: orderOf(cleaned) };
+    });
+  }, []);
+
   const onStructure = useCallback((patch: Partial<ReelStructure>) => {
     seedRef.current = Math.floor(Math.random() * 1e9);
     setProject((p) => {
@@ -395,6 +438,7 @@ export function Studio() {
           onSceneMedia={onSceneMedia}
           onSplit={onSplit}
           onMerge={onMerge}
+          onSceneCount={onSceneCount}
           onStructure={onStructure}
           onDeselect={() => setSelectedId(null)}
           onProject={(patch) => setProject((p) => ({ ...p, ...patch }))}

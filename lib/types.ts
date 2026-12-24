@@ -98,7 +98,7 @@ export type PaceId = "chill" | "groove" | "snap";
 export type ModeId = "reel" | "still";
 
 /** Most photos one collage scene can hold. */
-export const MAX_PER_SCENE = 5;
+export const MAX_PER_SCENE = 9;
 
 export interface ReelStructure {
   /** Photos per scene; 0 = let the director vary it. */

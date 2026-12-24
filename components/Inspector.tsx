@@ -41,6 +41,7 @@ interface Props {
   onSceneMedia: (sceneId: string, mediaId: string, action: "earlier" | "later" | "prev-scene" | "next-scene") => void;
   onSplit: (sceneId: string) => void;
   onMerge: (sceneId: string) => void;
+  onSceneCount: (sceneId: string, count: number) => void;
   onStructure: (patch: Partial<ReelStructure>) => void;
 }
 
@@ -50,13 +51,16 @@ const countRange = (l: LayoutId) => {
 };
 
 /** Pick a photo in the scene, then reorder it or send it to a neighbouring scene. */
-function ScenePhotos({ scene, project, canMerge, onSceneMedia, onSplit, onMerge }: {
+function ScenePhotos({ scene, project, canMerge, available, onSceneMedia, onSplit, onMerge, onSceneCount }: {
   scene: CollageScene;
   project: Project;
   canMerge: boolean;
+  /** Photos in the scenes after this one, which a bigger count can pull in. */
+  available: number;
   onSceneMedia: Props["onSceneMedia"];
   onSplit: Props["onSplit"];
   onMerge: Props["onMerge"];
+  onSceneCount: Props["onSceneCount"];
 }) {
   const [picked, setPicked] = useState<string | null>(scene.mediaIds[0] ?? null);
   const active = picked && scene.mediaIds.includes(picked) ? picked : scene.mediaIds[0];
@@ -64,7 +68,22 @@ function ScenePhotos({ scene, project, canMerge, onSceneMedia, onSplit, onMerge 
   const act = (a: Parameters<Props["onSceneMedia"]>[2]) => onSceneMedia(scene.id, active, a);
   return (
     <section>
-      <label className="row-label">Photos in this scene <span>{scene.mediaIds.length}/{MAX_PER_SCENE}</span></label>
+      <label className="row-label">Photos in this scene <span>{scene.mediaIds.length} of max {MAX_PER_SCENE}</span></label>
+      <div className="seg wide many count-picker" role="radiogroup" aria-label="Number of photos in this scene">
+        {Array.from({ length: MAX_PER_SCENE }, (_, i) => i + 1).map((n) => (
+          <button
+            key={n}
+            role="radio"
+            aria-checked={scene.mediaIds.length === n}
+            className={scene.mediaIds.length === n ? "on" : ""}
+            disabled={n > scene.mediaIds.length + available}
+            title={n > scene.mediaIds.length ? `Pull ${n - scene.mediaIds.length} from the next scenes` : n < scene.mediaIds.length ? `Pass ${scene.mediaIds.length - n} on to the next scene` : undefined}
+            onClick={() => onSceneCount(scene.id, n)}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
       <div className="scene-photos">
         {scene.mediaIds.map((id, i) => {
           const m = project.media[id];
@@ -204,8 +223,8 @@ export function Inspector(props: Props) {
         </section>
         <section>
           <label className="row-label">Photos per scene</label>
-          <div className="seg wide">
-            {[0, 1, 2, 3, 4, 5].map((n) => {
+          <div className="seg wide many">
+            {Array.from({ length: MAX_PER_SCENE + 1 }, (_, n) => n).map((n) => {
               const preset = project.structure.layout;
               const ok = n === 0 || preset === "auto" || LAYOUT_COUNTS[preset].includes(n);
               return (
@@ -318,7 +337,17 @@ export function Inspector(props: Props) {
   return (
     <aside className="panel inspector">
       {header}
-      <ScenePhotos key={scene.id} scene={scene} project={project} canMerge={canMerge} onSceneMedia={onSceneMedia} onSplit={onSplit} onMerge={onMerge} />
+      <ScenePhotos
+        key={scene.id}
+        scene={scene}
+        project={project}
+        canMerge={canMerge}
+        available={timeline.items.slice((it?.index ?? 0) + 1).reduce((a, i) => a + (i.scene.kind === "collage" ? i.scene.mediaIds.length : 0), 0)}
+        onSceneMedia={onSceneMedia}
+        onSplit={onSplit}
+        onMerge={onMerge}
+        onSceneCount={props.onSceneCount}
+      />
       <section>
         <label className="row-label">Layout <span>for {scene.mediaIds.length} photo{scene.mediaIds.length > 1 ? "s" : ""}</span></label>
         <div className="layouts">

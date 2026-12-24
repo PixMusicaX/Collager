@@ -29,7 +29,12 @@ export const LAYOUTS_BY_COUNT: Record<number, LayoutId[]> = {
   2: ["stack", "tilt-pair", "filmstrip", "scatter"],
   3: ["trio", "filmstrip", "scatter"],
   4: ["grid", "filmstrip", "scatter"],
-  5: ["mosaic", "scatter"],
+  5: ["mosaic", "grid", "scatter"],
+  // Bigger scenes: only Grid and Polaroid pile scale this far.
+  6: ["grid", "scatter"],
+  7: ["grid", "scatter"],
+  8: ["grid", "scatter"],
+  9: ["grid", "scatter"],
 };
 
 /** Photo counts each layout can show. */
@@ -92,8 +97,9 @@ export function directScenes(
   const { perScene, layout: preset } = structure;
   const presetCounts = preset !== "auto" ? LAYOUT_COUNTS[preset] : null;
   const fullAuto = !perScene && !presetCounts;
-  const weights: [number, number][] = [[1, 2], [2, 3], [3, 3], [4, 2], [5, 1.2]].filter(
-    ([n]) => !presetCounts || presetCounts.includes(n),
+  // Full Auto stays at 1–5 for rhythm; 6–9 only come in when a preset allows them.
+  const weights: [number, number][] = [[1, 2], [2, 3], [3, 3], [4, 2], [5, 1.2], [6, 1], [7, 0.7], [8, 0.7], [9, 1]].filter(
+    ([n]) => (fullAuto ? n <= 5 : true) && (!presetCounts || presetCounts.includes(n)),
   ) as [number, number][];
   let buf: string[] = [];
   let lastSize = 0;
