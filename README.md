@@ -17,7 +17,7 @@ npm run build && npm start
 - **Vibes** (Natural, Film, Dream, Mono, Velvet) plus optional film grain. **Pace** (Chill, Groove, Snap) sets the scene timing.
 - **Video**: clips play inside scenes with an adjustable start point. If the reel contains any video, it is capped at **20 s** and the scenes are tightened to fit.
 - **Still mode** (toggle at the top): every photo and clip, up to 25, in one 1080×1920 frame. Five styles: Polaroid pile, Scrapbook (taped prints on paper), Masonry, Contact sheet (with frame numbers) and Spotlight (the first clip becomes the hero). It has a backdrop (photo colors, paper or solid), vibe, grain and an optional draggable title. With only photos it exports a **PNG**. If there is a clip, it plays in its own spot while everything else stays still, and the export is a silent **MP4** as long as the longest clip (max 20 s, shorter clips loop).
-- **Export**: frame-accurate H.264 MP4 at 1080×1920, 30 fps, no audio, using WebCodecs and `mp4-muxer` (faster than real time). Browsers without WebCodecs fall back to real-time `MediaRecorder` (MP4 or WebM).
+- **Export**: frame-accurate H.264 MP4 at 1080×1920, 30 fps, no audio, using WebCodecs and Mediabunny (faster than real time). Browsers without WebCodecs fall back to real-time `MediaRecorder` (MP4 or WebM).
 
 ## Code map
 
@@ -29,5 +29,5 @@ npm run build && npm start
 | `lib/text.ts` | Text styles and their animations |
 | `lib/still.ts` | Still-mode layouts for 1–25 items and their renderer |
 | `lib/render.ts` | `renderFrame(t)`: the single deterministic renderer used by preview and export |
-| `lib/export.ts` | WebCodecs MP4 export with a MediaRecorder fallback |
+| `lib/export.ts` | WebCodecs MP4 export (Mediabunny) with a MediaRecorder fallback |
 | `components/*` | Studio UI: library, preview, inspector, timeline |

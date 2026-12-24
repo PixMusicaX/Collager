@@ -1,4 +1,4 @@
-import { ArrayBufferTarget, Muxer } from "mp4-muxer";
+import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeVideo } from "mediabunny";
 import { activeVideos, renderFrame } from "./render";
 import type { FontSet } from "./text";
 import { FPS, REEL_H, REEL_W, type Project, type Timeline } from "./types";
@@ -28,65 +28,49 @@ function makeCanvas() {
   return c;
 }
 
-async function pickCodec(): Promise<VideoEncoderConfig | null> {
-  if (typeof VideoEncoder === "undefined") return null;
-  for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.640032", "avc1.42e032"]) {
-    const config: VideoEncoderConfig = {
-      codec,
-      width: REEL_W,
-      height: REEL_H,
-      bitrate: 10_000_000,
-      framerate: FPS,
-      avc: { format: "avc" },
-    };
-    try {
-      const s = await VideoEncoder.isConfigSupported(config);
-      if (s.supported) return config;
-    } catch { /* try next */ }
+async function canUseMediabunny() {
+  if (typeof VideoEncoder === "undefined") return false;
+  try {
+    return await canEncodeVideo("avc", { width: REEL_W, height: REEL_H });
+  } catch {
+    return false;
   }
-  return null;
 }
 
-/** Frame-accurate, faster-than-realtime MP4 export via WebCodecs. */
+/** Frame-accurate, faster-than-realtime MP4 export via WebCodecs (through Mediabunny). */
 async function exportWebCodecs(
-  config: VideoEncoderConfig,
   project: Project, tl: Timeline, fonts: FontSet,
   onProgress: (p: number) => void, signal: AbortSignal,
 ): Promise<ExportResult> {
   const canvas = makeCanvas();
   const ctx = canvas.getContext("2d", { alpha: false })!;
-  const muxer = new Muxer({
-    target: new ArrayBufferTarget(),
-    video: { codec: "avc", width: REEL_W, height: REEL_H, frameRate: FPS },
-    fastStart: "in-memory",
+  const output = new Output({
+    format: new Mp4OutputFormat({ fastStart: "in-memory" }),
+    target: new BufferTarget(),
   });
-  let failure: unknown = null;
-  const encoder = new VideoEncoder({
-    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
-    error: (e) => { failure = e; },
-  });
-  encoder.configure(config);
+  const source = new CanvasSource(canvas, { codec: "avc", bitrate: 10_000_000, keyFrameInterval: 2 });
+  output.addVideoTrack(source, { frameRate: FPS });
+  await output.start();
   Object.values(project.media).forEach((m) => m.video?.pause());
 
   const frames = Math.ceil(tl.total * FPS);
-  for (let i = 0; i < frames; i++) {
-    if (signal.aborted) { encoder.close(); throw new DOMException("Export cancelled", "AbortError"); }
-    if (failure) throw failure;
-    const t = i / FPS;
-    for (const { media, time } of activeVideos(project, tl, t)) await seek(media.video!, time);
-    renderFrame(ctx, project, tl, t, fonts);
-    const frame = new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
-    encoder.encode(frame, { keyFrame: i % (FPS * 2) === 0 });
-    frame.close();
-    while (encoder.encodeQueueSize > 8) await sleep(4);
-    if (i % 3 === 0) { onProgress(i / frames); await sleep(0); }
+  try {
+    for (let i = 0; i < frames; i++) {
+      if (signal.aborted) throw new DOMException("Export cancelled", "AbortError");
+      const t = i / FPS;
+      for (const { media, time } of activeVideos(project, tl, t)) await seek(media.video!, time);
+      renderFrame(ctx, project, tl, t, fonts);
+      // Resolves once the encoder and muxer are ready for more: built-in backpressure.
+      await source.add(t, 1 / FPS);
+      if (i % 3 === 0) { onProgress(i / frames); await sleep(0); }
+    }
+    await output.finalize();
+  } catch (e) {
+    await output.cancel().catch(() => {});
+    throw e;
   }
-  await encoder.flush();
-  encoder.close();
-  if (failure) throw failure;
-  muxer.finalize();
   onProgress(1);
-  return { blob: new Blob([muxer.target.buffer], { type: "video/mp4" }), ext: "mp4", engine: "webcodecs" };
+  return { blob: new Blob([output.target.buffer!], { type: "video/mp4" }), ext: "mp4", engine: "webcodecs" };
 }
 
 /** Realtime fallback for browsers without WebCodecs H.264 encoding. */
@@ -148,10 +132,9 @@ export async function exportReel(
     onProgress(1);
     return { blob, ext: "png", engine: "image" };
   }
-  const config = await pickCodec();
-  if (config) {
+  if (await canUseMediabunny()) {
     try {
-      return await exportWebCodecs(config, project, tl, fonts, onProgress, signal);
+      return await exportWebCodecs(project, tl, fonts, onProgress, signal);
     } catch (e) {
       if ((e as Error)?.name === "AbortError") throw e;
       console.warn("WebCodecs export failed, falling back to MediaRecorder", e);
