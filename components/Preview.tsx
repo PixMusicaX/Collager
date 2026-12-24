@@ -32,10 +32,12 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(
   ref,
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const state = useRef({ project, timeline, fonts, t: 0, playing: false, last: 0, lastReport: 0 });
+  const state = useRef({ project, timeline, fonts, t: 0, playing: false, last: 0, lastReport: 0, dirty: 30 });
   state.current.project = project;
   state.current.timeline = timeline;
   state.current.fonts = fonts;
+  // Any new props: redraw for ~half a second (covers video frames arriving after a seek).
+  state.current.dirty = 30;
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -87,7 +89,11 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(
         report();
       }
       s.last = now;
-      draw();
+      // While paused, stop redrawing once things settle: saves battery on phones.
+      if (s.playing || s.dirty > 0) {
+        draw();
+        if (!s.playing) s.dirty--;
+      }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -101,12 +107,14 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(
 
   const seek = useCallback((t: number) => {
     state.current.t = Math.max(0, Math.min(t, Math.max(0, state.current.timeline.total - 0.001)));
+    state.current.dirty = 30;
     syncVideos(state.current.t, state.current.playing);
     report(true);
   }, [report, syncVideos]);
   const play = useCallback(() => { state.current.playing = true; setPlaying(true); }, []);
   const pause = useCallback(() => {
     state.current.playing = false;
+    state.current.dirty = 30;
     setPlaying(false);
     syncVideos(state.current.t, false);
   }, [syncVideos]);
@@ -141,8 +149,9 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(
         {empty && (
           <div className="empty-state">
             <div className="empty-orb" />
-            <p>Your reel appears here</p>
+            <p>{project.mode === "still" ? "Your still appears here" : "Your reel appears here"}</p>
             <span>Drop up to 25 photos or clips to begin</span>
+            <label htmlFor="media-input" className="primary empty-add">Add photos & clips</label>
           </div>
         )}
       </div>

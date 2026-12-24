@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildTimeline, directScenes, newTextScene, remix, validLayout } from "@/lib/director";
 import { exportReel, type ExportResult } from "@/lib/export";
-import { disposeMedia, importFile, isImage, isVideo } from "@/lib/media";
+import { disposeMedia, importFile, isAppleMobile, isImage, isVideo } from "@/lib/media";
 import type { FontSet } from "@/lib/text";
 import { MAX_ITEMS, type CollageScene, type MediaItem, type ModeId, type Project, type Scene, type StillSettings, type TextScene, type Timeline } from "@/lib/types";
 import { Inspector, StillInspector } from "./Inspector";
@@ -51,7 +51,7 @@ export function Studio() {
   const [errors, setErrors] = useState<string[]>([]);
   const [time, setTime] = useState(0);
   const [exporting, setExporting] = useState<{ progress: number; abort: AbortController } | null>(null);
-  const [result, setResult] = useState<(ExportResult & { url: string }) | null>(null);
+  const [result, setResult] = useState<(ExportResult & { url: string; file: File; canShare: boolean }) | null>(null);
   const preview = useRef<PreviewHandle>(null);
   const fonts = useCanvasFonts();
   const seedRef = useRef(Math.floor(Math.random() * 1e9));
@@ -75,15 +75,29 @@ export function Studio() {
   const items = project.order.map((id) => project.media[id]).filter(Boolean);
 
   // ---------- media ----------
+  // If the tab died mid-import last time (iOS does that when memory runs out), say so.
+  useEffect(() => {
+    try {
+      const n = sessionStorage.getItem("collager-importing");
+      if (n) {
+        sessionStorage.removeItem("collager-importing");
+        setErrors([`The last import of ${n} file(s) was interrupted, probably by the browser running out of memory. Try adding fewer at a time.`]);
+      }
+    } catch { /* private mode */ }
+  }, []);
+
   const onFiles = useCallback(async (files: File[]) => {
+    // Immediate feedback: on iOS the picker can take a moment to hand files over.
+    setBusy({ done: 0, total: files.length });
     const usable = files.filter((f) => isImage(f) || isVideo(f));
     const errs: string[] = files.filter((f) => !usable.includes(f)).map((f) => `${f.name}: not a photo or video`);
     const room = MAX_ITEMS - project.order.length;
     if (usable.length > room) errs.push(`Only ${MAX_ITEMS} items fit in one reel — skipped ${usable.length - room}.`);
     const batch = usable.slice(0, Math.max(0, room));
     setErrors(errs);
-    if (!batch.length) return;
+    if (!batch.length) { setBusy(null); return; }
     setBusy({ done: 0, total: batch.length });
+    try { sessionStorage.setItem("collager-importing", String(batch.length)); } catch { /* ignore */ }
     const added: MediaItem[] = [];
     // Decode a few at a time: HEIC conversion is heavy.
     let next = 0, done = 0;
@@ -98,8 +112,10 @@ export function Studio() {
         setBusy({ done: ++done, total: batch.length });
       }
     };
-    await Promise.all([worker(), worker(), worker()]);
+    // Phones decode one at a time: a few 48 MP photos at once can exceed iOS memory.
+    await Promise.all(isAppleMobile() ? [worker()] : [worker(), worker(), worker()]);
     const ok = added.filter(Boolean);
+    try { sessionStorage.removeItem("collager-importing"); } catch { /* ignore */ }
     setBusy(null);
     if (!ok.length) return;
     setProject((p) => {
@@ -232,15 +248,17 @@ export function Studio() {
     setExporting({ progress: 0, abort });
     try {
       const r = await exportReel(project, timeline, fonts, (progress) => setExporting((e) => (e ? { ...e, progress } : e)), abort.signal);
-      setResult((old) => { if (old) URL.revokeObjectURL(old.url); return { ...r, url: URL.createObjectURL(r.blob) }; });
+      const name = `collager-${project.mode === "still" ? "still" : "reel"}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}.${r.ext}`;
+      // Built up front so the share sheet opens straight from the tap (iOS requires that).
+      const file = new File([r.blob], name, { type: r.blob.type });
+      const canShare = typeof navigator !== "undefined" && !!navigator.canShare?.({ files: [file] });
+      setResult((old) => { if (old) URL.revokeObjectURL(old.url); return { ...r, url: URL.createObjectURL(r.blob), file, canShare }; });
     } catch (e) {
       if ((e as Error).name !== "AbortError") setErrors([`Export failed: ${(e as Error).message}`]);
     } finally {
       setExporting(null);
     }
   };
-
-  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
 
   return (
     <div className="studio">
@@ -338,8 +356,25 @@ export function Studio() {
                 </p>
                 <div className="sheet-actions">
                   <button className="ghost" onClick={() => setResult(null)}>Keep editing</button>
-                  <a className="primary" href={result.url} download={`collager-${isStill ? "still" : "reel"}-${stamp}.${result.ext}`}>Download</a>
+                  {result.canShare ? (
+                    <button
+                      className="primary"
+                      onClick={() => navigator.share({ files: [result.file] }).catch((e) => {
+                        if ((e as Error).name !== "AbortError") setErrors([`Sharing failed: ${(e as Error).message}`]);
+                      })}
+                    >
+                      Save / Share
+                    </button>
+                  ) : (
+                    <a className="primary" href={result.url} download={result.file.name}>Download</a>
+                  )}
                 </div>
+                {result.canShare && (
+                  <a className="link" href={result.url} download={result.file.name}>or download the file</a>
+                )}
+                {result.canShare && (
+                  <p className="hint">On iPhone, choose <b>Save Video</b> or <b>Save Image</b> to put it in Photos, or pick Instagram directly.</p>
+                )}
               </>
             ) : null}
           </div>

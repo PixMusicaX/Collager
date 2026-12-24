@@ -13,6 +13,8 @@ export interface MediaItem {
   name: string;
   /** Downscaled bitmap for images, poster frame for videos. */
   bitmap: CanvasImageSource;
+  /** Object URL backing `bitmap` when it is an image element. */
+  bitmapUrl?: string;
   /** Tiny version, upscaled at draw time for a cheap, beautiful blur. */
   tiny: HTMLCanvasElement;
   thumbUrl: string;

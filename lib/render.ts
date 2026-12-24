@@ -15,13 +15,47 @@ import {
   type VibeId,
 } from "./types";
 
-export const VIBES: Record<VibeId, { label: string; filter: string; grain: number; vignette: number; leak?: boolean; glow?: boolean }> = {
-  natural: { label: "Natural", filter: "none", grain: 0.05, vignette: 0.18 },
-  film: { label: "Film", filter: "contrast(1.06) saturate(0.86) sepia(0.16)", grain: 0.12, vignette: 0.45, leak: true },
-  dream: { label: "Dream", filter: "brightness(1.05) saturate(1.16) contrast(0.95)", grain: 0.05, vignette: 0.2, glow: true },
-  mono: { label: "Mono", filter: "grayscale(1) contrast(1.14)", grain: 0.11, vignette: 0.42 },
-  velvet: { label: "Velvet", filter: "saturate(1.3) contrast(1.08)", grain: 0.06, vignette: 0.32 },
+type Blend = [GlobalCompositeOperation, string];
+
+export const VIBES: Record<VibeId, { label: string; filter: string; fallback: Blend[]; grain: number; vignette: number; leak?: boolean; glow?: boolean }> = {
+  natural: { label: "Natural", filter: "none", fallback: [], grain: 0.05, vignette: 0.18 },
+  film: {
+    label: "Film", filter: "contrast(1.06) saturate(0.86) sepia(0.16)",
+    fallback: [["saturation", "rgba(128,128,128,0.16)"], ["soft-light", "rgba(255,170,90,0.32)"]],
+    grain: 0.12, vignette: 0.45, leak: true,
+  },
+  dream: {
+    label: "Dream", filter: "brightness(1.05) saturate(1.16) contrast(0.95)",
+    fallback: [["saturation", "rgba(255,0,0,0.12)"], ["screen", "rgba(255,228,240,0.10)"]],
+    grain: 0.05, vignette: 0.2, glow: true,
+  },
+  mono: {
+    label: "Mono", filter: "grayscale(1) contrast(1.14)",
+    fallback: [["saturation", "rgb(128,128,128)"], ["soft-light", "rgba(0,0,0,0.12)"]],
+    grain: 0.11, vignette: 0.42,
+  },
+  velvet: {
+    label: "Velvet", filter: "saturate(1.3) contrast(1.08)",
+    fallback: [["saturation", "rgba(255,0,0,0.22)"], ["soft-light", "rgba(60,10,40,0.18)"]],
+    grain: 0.06, vignette: 0.32,
+  },
 };
+
+/** Safari has no CanvasRenderingContext2D.filter; detect it once. */
+let filterSupport: boolean | null = null;
+function canvasFilters(ctx: CanvasRenderingContext2D) {
+  if (filterSupport === null) {
+    const prev = ctx.filter;
+    try {
+      ctx.filter = "blur(1px)";
+      filterSupport = ctx.filter === "blur(1px)";
+    } catch {
+      filterSupport = false;
+    }
+    if (filterSupport) ctx.filter = prev ?? "none";
+  }
+  return filterSupport;
+}
 
 const INTRO = 0.6;
 const OUTRO = 0.35;
@@ -119,8 +153,11 @@ function sourceOf(m: MediaItem): { src: CanvasImageSource; w: number; h: number 
   if (m.video && m.video.readyState >= 2 && m.video.videoWidth) {
     return { src: m.video, w: m.video.videoWidth, h: m.video.videoHeight };
   }
-  const b = m.bitmap as HTMLCanvasElement;
-  return { src: b, w: b.width, h: b.height };
+  // Videos keep native size; their poster is smaller, so use the bitmap's own size then.
+  const b = m.bitmap as HTMLImageElement | HTMLCanvasElement;
+  const w = b instanceof HTMLImageElement ? b.naturalWidth : b.width;
+  const h = b instanceof HTMLImageElement ? b.naturalHeight : b.height;
+  return { src: b, w: w || m.width, h: h || m.height };
 }
 
 function drawCover(
@@ -202,9 +239,21 @@ export function drawTile(
   ctx.save();
   roundRect(ctx, ix, iy, iw, ih * reveal, ir);
   ctx.clip();
-  ctx.filter = filter;
-  drawCover(ctx, src, sw, sh, ix, iy, iw, ih, zoom, tile.pan);
-  ctx.filter = "none";
+  if (canvasFilters(ctx)) {
+    ctx.filter = filter;
+    drawCover(ctx, src, sw, sh, ix, iy, iw, ih, zoom, tile.pan);
+    ctx.filter = "none";
+  } else {
+    drawCover(ctx, src, sw, sh, ix, iy, iw, ih, zoom, tile.pan);
+    // Approximate the grade with blend modes, inside the tile's clip.
+    const vibe = Object.values(VIBES).find((v) => v.filter === filter);
+    for (const [op, color] of vibe?.fallback ?? []) {
+      ctx.globalCompositeOperation = op;
+      ctx.fillStyle = color;
+      ctx.fillRect(ix, iy, iw, ih);
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
   ctx.restore();
 
   if (tile.frame === "taped") {

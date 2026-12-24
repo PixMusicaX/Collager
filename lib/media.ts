@@ -1,6 +1,7 @@
 import type { MediaItem, RGB } from "./types";
 
-const MAX_EDGE = 2048;
+// 1920 covers a full-bleed 1080x1920 frame; phones get a little less to stay under iOS memory caps.
+const maxEdge = () => (isAppleMobile() ? 1600 : 1920);
 
 let idCounter = 0;
 export const uid = (p = "m") => `${p}${Date.now().toString(36)}${(idCounter++).toString(36)}`;
@@ -19,23 +20,15 @@ export function isImage(file: File) {
 }
 
 async function heicToBlob(file: File): Promise<Blob> {
-  // Safari can decode HEIC natively; try that first because it is much faster.
-  try {
-    const bmp = await createImageBitmap(file);
-    const c = document.createElement("canvas");
-    c.width = bmp.width;
-    c.height = bmp.height;
-    c.getContext("2d")!.drawImage(bmp, 0, 0);
-    bmp.close();
-    return await new Promise<Blob>((res, rej) =>
-      c.toBlob((b) => (b ? res(b) : rej(new Error("toBlob failed"))), "image/jpeg", 0.92),
-    );
-  } catch {
-    const heic2any = (await import("heic2any")).default;
-    const out = await heic2any({ blob: file, toType: "image/jpeg", quality: 0.92 });
-    return Array.isArray(out) ? out[0] : out;
-  }
+  const heic2any = (await import("heic2any")).default;
+  const out = await heic2any({ blob: file, toType: "image/jpeg", quality: 0.92 });
+  return Array.isArray(out) ? out[0] : out;
 }
+
+/** iPhone/iPad (incl. iPadOS that reports as Mac). */
+export const isAppleMobile = () =>
+  typeof navigator !== "undefined" &&
+  (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((res, rej) => {
@@ -45,6 +38,25 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.onerror = () => rej(new Error("Could not decode image"));
     img.src = src;
   });
+}
+
+/** Releases a canvas' backing store right away (iOS keeps it otherwise). */
+function release(c: HTMLCanvasElement) {
+  c.width = 0;
+  c.height = 0;
+}
+
+/** Downscales into a JPEG-backed image element and frees the temporary canvas. */
+async function compactImage(src: CanvasImageSource, w: number, h: number, edge: number) {
+  const c = scaledCanvas(src, w, h, edge);
+  const width = c.width, height = c.height;
+  const blob = await new Promise<Blob>((res, rej) =>
+    c.toBlob((b) => (b ? res(b) : rej(new Error("Could not encode image"))), "image/jpeg", 0.92),
+  );
+  release(c);
+  const url = URL.createObjectURL(blob);
+  const img = await loadImage(url);
+  return { img, url, width, height };
 }
 
 function scaledCanvas(src: CanvasImageSource, w: number, h: number, maxEdge: number) {
@@ -62,6 +74,7 @@ function scaledCanvas(src: CanvasImageSource, w: number, h: number, maxEdge: num
 export function extractPalette(src: CanvasImageSource, w: number, h: number): RGB[] {
   const c = scaledCanvas(src, w, h, 48);
   const data = c.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height).data;
+  release(c);
   const buckets = new Map<number, { r: number; g: number; b: number; n: number }>();
   for (let i = 0; i < data.length; i += 4) {
     const r = data[i], g = data[i + 1], b = data[i + 2];
@@ -95,29 +108,42 @@ function makeTiny(src: CanvasImageSource, w: number, h: number) {
 }
 
 function thumbUrlOf(src: CanvasImageSource, w: number, h: number) {
-  return scaledCanvas(src, w, h, 320).toDataURL("image/jpeg", 0.8);
+  const c = scaledCanvas(src, w, h, 320);
+  const url = c.toDataURL("image/jpeg", 0.8);
+  release(c);
+  return url;
 }
 
 async function importImage(file: File): Promise<MediaItem> {
-  const blob = isHeic(file) ? await heicToBlob(file) : file;
-  const url = URL.createObjectURL(blob);
+  // Safari decodes HEIC itself; everywhere else falls back to heic2any (WASM).
+  let url = URL.createObjectURL(file);
+  let img: HTMLImageElement;
   try {
-    const img = await loadImage(url);
+    img = await loadImage(url);
+  } catch (e) {
+    URL.revokeObjectURL(url);
+    if (!isHeic(file)) throw e;
+    url = URL.createObjectURL(await heicToBlob(file));
+    img = await loadImage(url);
+  }
+  try {
     const w = img.naturalWidth, h = img.naturalHeight;
-    const bitmap = scaledCanvas(img, w, h, MAX_EDGE);
+    const work = await compactImage(img, w, h, maxEdge());
     return {
       id: uid(),
       kind: "image",
       name: file.name,
-      bitmap,
-      tiny: makeTiny(img, w, h),
-      thumbUrl: thumbUrlOf(img, w, h),
-      width: bitmap.width,
-      height: bitmap.height,
-      palette: extractPalette(img, w, h),
+      bitmap: work.img,
+      bitmapUrl: work.url,
+      tiny: makeTiny(work.img, work.width, work.height),
+      thumbUrl: thumbUrlOf(work.img, work.width, work.height),
+      width: work.width,
+      height: work.height,
+      palette: extractPalette(work.img, work.width, work.height),
     };
   } finally {
     URL.revokeObjectURL(url);
+    img.removeAttribute("src");
   }
 }
 
@@ -129,25 +155,41 @@ function once(el: HTMLElement, ev: string, timeout = 15000) {
   });
 }
 
+function videoPool() {
+  let pool = document.getElementById("collager-video-pool");
+  if (!pool) {
+    pool = document.createElement("div");
+    pool.id = "collager-video-pool";
+    pool.setAttribute("aria-hidden", "true");
+    pool.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none;";
+    document.body.appendChild(pool);
+  }
+  return pool;
+}
+
 async function importVideo(file: File): Promise<MediaItem> {
   const url = URL.createObjectURL(file);
   const video = document.createElement("video");
+  video.setAttribute("playsinline", "");
+  video.setAttribute("muted", "");
   video.muted = true;
   video.playsInline = true;
   video.preload = "auto";
   video.crossOrigin = "anonymous";
   video.src = url;
-  await once(video, "loadeddata");
+  videoPool().appendChild(video);
+  await once(video, "loadedmetadata");
   const w = video.videoWidth, h = video.videoHeight;
   // Poster from ~0.4s in, to skip black first frames.
   video.currentTime = Math.min(0.4, (video.duration || 1) / 3);
   await once(video, "seeked");
-  const poster = scaledCanvas(video, w, h, 1280);
+  const poster = await compactImage(video, w, h, 1280);
   return {
     id: uid(),
     kind: "video",
     name: file.name,
-    bitmap: poster,
+    bitmap: poster.img,
+    bitmapUrl: poster.url,
     tiny: makeTiny(video, w, h),
     thumbUrl: thumbUrlOf(video, w, h),
     width: w,
@@ -168,9 +210,11 @@ export async function importFile(file: File): Promise<MediaItem> {
 
 export function disposeMedia(m: MediaItem) {
   if (m.videoUrl) URL.revokeObjectURL(m.videoUrl);
+  if (m.bitmapUrl) URL.revokeObjectURL(m.bitmapUrl);
   if (m.video) {
     m.video.pause();
     m.video.removeAttribute("src");
     m.video.load();
+    m.video.remove();
   }
 }

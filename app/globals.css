@@ -101,7 +101,12 @@ section { margin-bottom: 20px; }
   border: 1.5px dashed var(--line-2); background: var(--panel-2);
   transition: border-color 0.2s, background 0.2s;
 }
-.dropzone:not(:disabled):hover, .dropzone.over { border-color: var(--accent-b); background: rgba(255, 79, 139, 0.07); }
+.dropzone:not(.disabled):hover, .dropzone.over { border-color: var(--accent-b); background: rgba(255, 79, 139, 0.07); }
+.dropzone { cursor: pointer; text-align: center; }
+.dropzone.disabled { opacity: 0.45; cursor: not-allowed; }
+/* Visually hidden but still "rendered": iOS is happier opening pickers for these than display:none inputs. */
+.file-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; }
+.empty-add { cursor: pointer; }
 .dz-icon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--grad); color: #160b12; margin-bottom: 6px; }
 .dropzone small { color: var(--muted); font-family: var(--font-mono); font-size: 10.5px; }
 .importing { margin-top: 12px; font-size: 12px; color: var(--muted); }
@@ -124,6 +129,17 @@ section { margin-bottom: 20px; }
   border: 0; background: rgba(0,0,0,0.6); line-height: 1; opacity: 0; transition: opacity 0.15s;
 }
 .thumbs li:hover .x { opacity: 1; }
+.nudge { display: none; position: absolute; right: 4px; bottom: 4px; gap: 4px; }
+.nudge button { width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0,0,0,0.65); font-size: 16px; line-height: 1; padding: 0; }
+.hint-touch { display: none; }
+.empty-add { display: none; pointer-events: auto; margin: 14px auto 0; }
+@media (hover: none) {
+  .thumbs .x { opacity: 1; width: 26px; height: 26px; font-size: 16px; }
+  .nudge { display: flex; }
+  .thumbs li { cursor: default; }
+  .hint-pointer { display: none; }
+  .hint-touch { display: inline; }
+}
 
 /* ---------- stage ---------- */
 .stage { display: grid; place-items: center; padding: 18px; min-height: 0; overflow: hidden; }
@@ -310,10 +326,27 @@ section { margin-bottom: 20px; }
   .workspace { grid-template-columns: 250px 1fr 300px; }
 }
 @media (max-width: 860px) {
-  .studio { height: auto; min-height: 100vh; overflow: visible; }
-  .workspace { grid-template-columns: 1fr; }
-  .stage { order: -1; }
-  .phone { height: 70vh; }
-  .library, .inspector { border: 0; border-top: 1px solid var(--line); }
-  .spec { display: none; }
+  /* One column: preview, timeline, library, settings. */
+  .studio { display: flex; flex-direction: column; height: auto; min-height: 100svh; overflow: visible; }
+  .workspace, .workspace.still-mode { display: contents; }
+  .topbar { order: 0; position: sticky; top: 0; z-index: 20; background: rgba(11, 10, 16, 0.92); backdrop-filter: blur(12px); padding: 10px 14px; gap: 10px; }
+  .stage { order: 1; padding: 14px 12px 6px; }
+  .timeline { order: 2; border-top: 0; padding: 8px 12px; }
+  .library { order: 3; }
+  .inspector { order: 4; padding-bottom: 40px; }
+  .phone, .workspace.still-mode .phone { height: min(64svh, 640px); }
+  .library, .inspector { border: 0; border-top: 1px solid var(--line); overflow: visible; }
+  .spec, .brand p { display: none; }
+  .brand h1 { font-size: 20px; }
+  .logo { transform: scale(0.85); }
+  .mode-toggle { width: 120px; }
+  .top-actions .primary { padding: 9px 14px; font-size: 13px; white-space: nowrap; }
+  .empty-add { display: inline-block; }
+  .thumbs { grid-template-columns: repeat(4, 1fr); }
+  .transport { width: 100%; }
+  .tl-track { height: 84px; }
+  /* Bigger touch targets. */
+  .seg button { padding: 10px 8px; }
+  .style-chip, .layout-chip { padding-top: 11px; padding-bottom: 11px; }
+  input[type="range"] { height: 28px; }
 }

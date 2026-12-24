@@ -26,10 +26,11 @@ export function Library({ items, busy, errors, onFiles, onRemove, onReorder, onP
         <span className={`count ${full ? "full" : ""}`}>{items.length}/{MAX_ITEMS}</span>
       </div>
 
-      <button
-        className={`dropzone ${over ? "over" : ""}`}
-        disabled={full}
-        onClick={() => input.current?.click()}
+      {/* A real <label> for the input: the most reliable way to open the iOS photo picker. */}
+      <label
+        htmlFor={full ? undefined : "media-input"}
+        className={`dropzone ${over ? "over" : ""} ${full ? "disabled" : ""}`}
+        aria-disabled={full}
         onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => {
@@ -43,16 +44,20 @@ export function Library({ items, busy, errors, onFiles, onRemove, onReorder, onP
         </span>
         <strong>{full ? "Library full" : "Add photos & clips"}</strong>
         <small>JPG · PNG · HEIC · MP4 · MOV</small>
-      </button>
+      </label>
       <input
         ref={input}
+        id="media-input"
+        className="file-input"
         type="file"
         multiple
-        hidden
-        accept="image/*,video/*,.heic,.heif,.HEIC,.HEIF"
+        disabled={full}
+        accept="image/*,video/*,.heic,.heif"
         onChange={(e) => {
-          if (e.target.files?.length) onFiles([...e.target.files]);
+          // Copy before resetting: the FileList is live.
+          const files = e.target.files ? Array.from(e.target.files) : [];
           e.target.value = "";
+          if (files.length) onFiles(files);
         }}
       />
 
@@ -84,10 +89,15 @@ export function Library({ items, busy, errors, onFiles, onRemove, onReorder, onP
             <span className="idx">{i + 1}</span>
             {m.kind === "video" && <span className="badge">▶ {m.duration ? `${m.duration.toFixed(0)}s` : ""}</span>}
             <button className="x" aria-label={`Remove ${m.name}`} onClick={(e) => { e.stopPropagation(); onRemove(m.id); }}>×</button>
+            {/* Touch screens can't drag-reorder reliably, so they get arrows. */}
+            <span className="nudge">
+              <button aria-label={`Move ${m.name} earlier`} disabled={i === 0} onClick={(e) => { e.stopPropagation(); onReorder(i, i - 1); }}>‹</button>
+              <button aria-label={`Move ${m.name} later`} disabled={i === items.length - 1} onClick={(e) => { e.stopPropagation(); onReorder(i, i + 1); }}>›</button>
+            </span>
           </li>
         ))}
       </ul>
-      {items.length > 1 && <p className="hint">Drag to reorder · order re-directs the reel</p>}
+      {items.length > 1 && <p className="hint"><span className="hint-pointer">Drag</span><span className="hint-touch">Use ‹ ›</span> to reorder · order re-directs the reel</p>}
     </aside>
   );
 }
