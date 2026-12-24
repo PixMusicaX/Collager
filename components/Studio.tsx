@@ -1,0 +1,350 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { buildTimeline, directScenes, newTextScene, remix, validLayout } from "@/lib/director";
+import { exportReel, type ExportResult } from "@/lib/export";
+import { disposeMedia, importFile, isImage, isVideo } from "@/lib/media";
+import type { FontSet } from "@/lib/text";
+import { MAX_ITEMS, type CollageScene, type MediaItem, type ModeId, type Project, type Scene, type StillSettings, type TextScene, type Timeline } from "@/lib/types";
+import { Inspector, StillInspector } from "./Inspector";
+import { stillDuration } from "@/lib/still";
+import { Library } from "./Library";
+import { Preview, type PreviewHandle } from "./Preview";
+import { TimelineStrip } from "./TimelineStrip";
+
+const initial: Project = {
+  mode: "reel",
+  still: { style: "pile", seed: 1337, backdrop: "palette", solid: "#111114" },
+  media: {},
+  order: [],
+  scenes: [],
+  vibe: "natural",
+  pace: "groove",
+  grain: true,
+};
+
+function useCanvasFonts() {
+  const [fonts, setFonts] = useState<FontSet | null>(null);
+  useEffect(() => {
+    const css = getComputedStyle(document.documentElement);
+    const get = (v: string, fb: string) => css.getPropertyValue(v).trim() || fb;
+    const set: FontSet = {
+      sans: get("--font-sans", "system-ui, sans-serif"),
+      serif: get("--font-serif", "Georgia, serif"),
+      mono: get("--font-mono", "monospace"),
+      display: get("--font-display", "Impact, sans-serif"),
+      script: get("--font-script", "cursive"),
+    };
+    const loads = [
+      `800 80px ${set.sans}`, `700 80px ${set.sans}`, `italic 500 80px ${set.serif}`,
+      `400 80px ${set.mono}`, `400 80px ${set.display}`, `400 80px ${set.script}`,
+    ].map((f) => document.fonts.load(f).catch(() => []));
+    Promise.all(loads).finally(() => setFonts(set));
+  }, []);
+  return fonts;
+}
+
+export function Studio() {
+  const [project, setProject] = useState<Project>(initial);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [busy, setBusy] = useState<{ done: number; total: number } | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [time, setTime] = useState(0);
+  const [exporting, setExporting] = useState<{ progress: number; abort: AbortController } | null>(null);
+  const [result, setResult] = useState<(ExportResult & { url: string }) | null>(null);
+  const preview = useRef<PreviewHandle>(null);
+  const fonts = useCanvasFonts();
+  const seedRef = useRef(Math.floor(Math.random() * 1e9));
+
+  const isStill = project.mode === "still";
+  const timeline = useMemo<Timeline>(
+    () => (project.mode === "still" ? { items: [], total: stillDuration(project), capped: false } : buildTimeline(project)),
+    [project],
+  );
+  const empty = isStill ? !project.order.length : !timeline.items.length;
+  const setMode = (mode: ModeId) => {
+    preview.current?.pause();
+    preview.current?.seek(0);
+    setSelectedId(null);
+    setProject((p) => ({ ...p, mode }));
+  };
+  const onStill = useCallback((patch: Partial<StillSettings>) => {
+    setProject((p) => ({ ...p, still: { ...p.still, ...patch } }));
+  }, []);
+  const selected = project.scenes.find((s) => s.id === selectedId) ?? null;
+  const items = project.order.map((id) => project.media[id]).filter(Boolean);
+
+  // ---------- media ----------
+  const onFiles = useCallback(async (files: File[]) => {
+    const usable = files.filter((f) => isImage(f) || isVideo(f));
+    const errs: string[] = files.filter((f) => !usable.includes(f)).map((f) => `${f.name}: not a photo or video`);
+    const room = MAX_ITEMS - project.order.length;
+    if (usable.length > room) errs.push(`Only ${MAX_ITEMS} items fit in one reel — skipped ${usable.length - room}.`);
+    const batch = usable.slice(0, Math.max(0, room));
+    setErrors(errs);
+    if (!batch.length) return;
+    setBusy({ done: 0, total: batch.length });
+    const added: MediaItem[] = [];
+    // Decode a few at a time: HEIC conversion is heavy.
+    let next = 0, done = 0;
+    const worker = async () => {
+      while (next < batch.length) {
+        const i = next++;
+        try {
+          added[i] = await importFile(batch[i]);
+        } catch (e) {
+          setErrors((prev) => [...prev, `${batch[i].name}: ${(e as Error).message}`]);
+        }
+        setBusy({ done: ++done, total: batch.length });
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    const ok = added.filter(Boolean);
+    setBusy(null);
+    if (!ok.length) return;
+    setProject((p) => {
+      const media = { ...p.media };
+      ok.forEach((m) => (media[m.id] = m));
+      const ids = ok.map((m) => m.id);
+      seedRef.current += 7;
+      const scenes = [...p.scenes, ...directScenes(ids, media, seedRef.current)];
+      return { ...p, media, order: [...p.order, ...ids], scenes };
+    });
+  }, [project.order.length]);
+
+  const onRemove = useCallback((id: string) => {
+    setProject((p) => {
+      const m = p.media[id];
+      if (m) disposeMedia(m);
+      const media = { ...p.media };
+      delete media[id];
+      const scenes: Scene[] = [];
+      for (const s of p.scenes) {
+        if (s.kind === "collage" && s.mediaIds.includes(id)) {
+          const mediaIds = s.mediaIds.filter((x) => x !== id);
+          if (!mediaIds.length) continue;
+          const ns: CollageScene = { ...s, mediaIds };
+          ns.layout = validLayout(ns);
+          scenes.push(ns);
+        } else scenes.push(s);
+      }
+      return { ...p, media, order: p.order.filter((x) => x !== id), scenes };
+    });
+  }, []);
+
+  const onReorder = useCallback((from: number, to: number) => {
+    setProject((p) => {
+      const order = [...p.order];
+      const [x] = order.splice(from, 1);
+      order.splice(to, 0, x);
+      const next = { ...p, order };
+      return { ...next, scenes: remix(next, seedRef.current) };
+    });
+  }, []);
+
+  const onPickMedia = useCallback((id: string) => {
+    const it = timeline.items.find((i) => i.scene.kind === "collage" && i.scene.mediaIds.includes(id));
+    if (it) { setSelectedId(it.scene.id); preview.current?.seek(it.start + 0.8); }
+  }, [timeline]);
+
+  // ---------- scenes ----------
+  const onScene = useCallback((id: string, patch: Partial<CollageScene> | Partial<TextScene>) => {
+    setProject((p) => ({ ...p, scenes: p.scenes.map((s) => (s.id === id ? ({ ...s, ...patch } as Scene) : s)) }));
+  }, []);
+
+  const onMedia = useCallback((id: string, patch: Partial<MediaItem>) => {
+    setProject((p) => ({ ...p, media: { ...p.media, [id]: { ...p.media[id], ...patch } } }));
+  }, []);
+
+  const onMove = useCallback((id: string, dir: -1 | 1) => {
+    setProject((p) => {
+      const i = p.scenes.findIndex((s) => s.id === id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= p.scenes.length) return p;
+      const scenes = [...p.scenes];
+      [scenes[i], scenes[j]] = [scenes[j], scenes[i]];
+      return { ...p, scenes };
+    });
+  }, []);
+
+  const onDelete = useCallback((id: string) => {
+    setProject((p) => {
+      const s = p.scenes.find((x) => x.id === id);
+      if (!s) return p;
+      const media = { ...p.media };
+      let order = p.order;
+      if (s.kind === "collage") {
+        s.mediaIds.forEach((mid) => { if (media[mid]) disposeMedia(media[mid]); delete media[mid]; });
+        order = order.filter((x) => !s.mediaIds.includes(x));
+      }
+      return { ...p, media, order, scenes: p.scenes.filter((x) => x.id !== id) };
+    });
+    setSelectedId(null);
+  }, []);
+
+  const onInsertText = useCallback((index: number) => {
+    const card = newTextScene();
+    setProject((p) => {
+      const scenes = [...p.scenes];
+      scenes.splice(index, 0, card);
+      return { ...p, scenes };
+    });
+    setSelectedId(card.id);
+  }, []);
+
+  // Seek to a freshly selected/inserted scene once the timeline knows about it.
+  const pendingSeek = useRef<string | null>(null);
+  useEffect(() => { pendingSeek.current = selectedId; }, [selectedId]);
+  useEffect(() => {
+    if (!pendingSeek.current) return;
+    const it = timeline.items.find((i) => i.scene.id === pendingSeek.current);
+    if (it) {
+      preview.current?.pause();
+      preview.current?.seek(it.start + it.duration * 0.7);
+    }
+    pendingSeek.current = null;
+  }, [timeline, selectedId]);
+
+  const onMoveText = useCallback((sceneId: string, x: number, y: number) => {
+    if (sceneId === "still") {
+      setProject((p) => (p.still.caption ? { ...p, still: { ...p.still, caption: { ...p.still.caption, x, y } } } : p));
+      return;
+    }
+    setProject((p) => ({
+      ...p,
+      scenes: p.scenes.map((s) => {
+        if (s.id !== sceneId) return s;
+        if (s.kind === "text") return { ...s, text: { ...s.text, x, y } };
+        return s.caption ? { ...s, caption: { ...s.caption, x, y } } : s;
+      }),
+    }));
+  }, []);
+
+  const draggableSceneId = isStill
+    ? project.still.caption ? "still" : null
+    : selected && (selected.kind === "text" || (selected.kind === "collage" && selected.caption)) ? selected.id : null;
+
+  // ---------- export ----------
+  const startExport = async () => {
+    if (!fonts || empty) return;
+    preview.current?.pause();
+    const abort = new AbortController();
+    setExporting({ progress: 0, abort });
+    try {
+      const r = await exportReel(project, timeline, fonts, (progress) => setExporting((e) => (e ? { ...e, progress } : e)), abort.signal);
+      setResult((old) => { if (old) URL.revokeObjectURL(old.url); return { ...r, url: URL.createObjectURL(r.blob) }; });
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") setErrors([`Export failed: ${(e as Error).message}`]);
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+
+  return (
+    <div className="studio">
+      <header className="topbar">
+        <div className="brand">
+          <span className="logo" aria-hidden><i /><i /><i /></span>
+          <div>
+            <h1>Collager</h1>
+            <p>living collages for reels</p>
+          </div>
+        </div>
+        <div className="seg mode-toggle" role="tablist" aria-label="Mode">
+          {(["reel", "still"] as ModeId[]).map((m) => (
+            <button key={m} role="tab" aria-selected={project.mode === m} className={project.mode === m ? "on" : ""} onClick={() => setMode(m)}>
+              {m === "reel" ? "Reel" : "Still"}
+            </button>
+          ))}
+        </div>
+        <div className="top-actions">
+          <span className="spec">{isStill && timeline.total <= 0 ? "1080 × 1920 · PNG" : "1080 × 1920 · 30fps · silent"}</span>
+          <button className="primary" onClick={startExport} disabled={empty || !fonts || !!exporting}>
+            {isStill ? (timeline.total > 0 ? "Export video" : "Export image") : "Export reel"}
+          </button>
+        </div>
+      </header>
+
+      <main className={`workspace ${isStill ? "still-mode" : ""}`}>
+        <Library items={items} busy={busy} errors={errors} onFiles={onFiles} onRemove={onRemove} onReorder={onReorder} onPick={onPickMedia} />
+        <section className="stage">
+          <Preview
+            ref={preview}
+            project={project}
+            timeline={timeline}
+            fonts={fonts}
+            empty={empty}
+            canPlay={!isStill || timeline.total > 0}
+            draggableSceneId={draggableSceneId}
+            onMoveText={onMoveText}
+            onTime={setTime}
+          />
+        </section>
+        {isStill ? (
+          <StillInspector project={project} duration={timeline.total} onStill={onStill} onMedia={onMedia} onProject={(patch) => setProject((p) => ({ ...p, ...patch }))} />
+        ) : (
+        <Inspector
+          project={project}
+          timeline={timeline}
+          scene={selected}
+          onScene={onScene}
+          onMedia={onMedia}
+          onMove={onMove}
+          onDelete={onDelete}
+          onDeselect={() => setSelectedId(null)}
+          onProject={(patch) => setProject((p) => ({ ...p, ...patch }))}
+          onRemix={() => {
+            seedRef.current = Math.floor(Math.random() * 1e9);
+            setProject((p) => ({ ...p, scenes: remix(p, seedRef.current) }));
+            setSelectedId(null);
+          }}
+        />
+        )}
+      </main>
+
+      {!isStill && <TimelineStrip
+        timeline={timeline}
+        media={project.media}
+        selectedId={selectedId}
+        time={time}
+        onSelect={(id, start) => { setSelectedId(id); preview.current?.pause(); const it = timeline.items.find((i) => i.scene.id === id); preview.current?.seek(start + (it ? it.duration * 0.7 : 0.9)); }}
+        onInsertText={onInsertText}
+      />}
+
+      {(exporting || result) && (
+        <div className="modal" role="dialog" aria-modal>
+          <div className="sheet">
+            {exporting ? (
+              <>
+                <h3>{isStill ? "Developing your still" : "Developing your reel"}</h3>
+                <div className="bar big"><i style={{ width: `${exporting.progress * 100}%` }} /></div>
+                <p className="hint">{Math.round(exporting.progress * 100)}% · rendering frame by frame at 1080×1920</p>
+                <button className="ghost" onClick={() => exporting.abort.abort()}>Cancel</button>
+              </>
+            ) : result ? (
+              <>
+                <h3>{result.ext === "png" ? "Your still is ready" : isStill ? "Your living still is ready" : "Your reel is ready"}</h3>
+                {result.ext === "png" ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={result.url} alt="Exported still" className="result-video" />
+                ) : (
+                  <video src={result.url} autoPlay loop muted playsInline className="result-video" />
+                )}
+                <p className="hint">
+                  {(result.blob.size / 1e6).toFixed(1)} MB · {result.ext.toUpperCase()}
+                  {result.ext === "webm" && " — this browser can't encode MP4; Chrome/Edge/Safari give MP4."}
+                </p>
+                <div className="sheet-actions">
+                  <button className="ghost" onClick={() => setResult(null)}>Keep editing</button>
+                  <a className="primary" href={result.url} download={`collager-${isStill ? "still" : "reel"}-${stamp}.${result.ext}`}>Download</a>
+                </div>
+              </>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
