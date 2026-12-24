@@ -1,6 +1,8 @@
 import { uid } from "./media";
 import {
+  MAX_PER_SCENE,
   VIDEO_REEL_CAP,
+  type ReelStructure,
   type CollageScene,
   type LayoutId,
   type MediaItem,
@@ -24,11 +26,22 @@ export function rng(seed: number) {
 
 export const LAYOUTS_BY_COUNT: Record<number, LayoutId[]> = {
   1: ["hero", "framed"],
-  2: ["stack", "tilt-pair"],
+  2: ["stack", "tilt-pair", "filmstrip", "scatter"],
   3: ["trio", "filmstrip", "scatter"],
-  4: ["grid", "scatter"],
+  4: ["grid", "filmstrip", "scatter"],
   5: ["mosaic", "scatter"],
 };
+
+/** Photo counts each layout can show. */
+export const LAYOUT_COUNTS = Object.entries(LAYOUTS_BY_COUNT).reduce(
+  (acc, [n, layouts]) => {
+    for (const l of layouts) (acc[l] ??= []).push(Number(n));
+    return acc;
+  },
+  {} as Record<LayoutId, number[]>,
+);
+
+export const ALL_LAYOUTS: LayoutId[] = ["hero", "framed", "stack", "tilt-pair", "trio", "filmstrip", "grid", "scatter", "mosaic"];
 
 export const LAYOUT_LABELS: Record<LayoutId, string> = {
   hero: "Full bleed",
@@ -48,70 +61,102 @@ export const PACES: Record<PaceId, { label: string; base: number; perExtra: numb
   snap: { label: "Snap", base: 1.5, perExtra: 0.2, card: 1.7 },
 };
 
-function pickLayout(count: number, r: () => number, avoid?: LayoutId): LayoutId {
-  const opts = LAYOUTS_BY_COUNT[count];
+function pickLayout(count: number, r: () => number, avoid?: LayoutId, prefer?: LayoutId | "auto"): LayoutId {
+  const opts = LAYOUTS_BY_COUNT[Math.min(MAX_PER_SCENE, Math.max(1, count))];
+  if (prefer && prefer !== "auto" && opts.includes(prefer)) return prefer;
   const pool = opts.length > 1 && avoid ? opts.filter((o) => o !== avoid) : opts;
   return pool[Math.floor(r() * pool.length)];
 }
 
 export function validLayout(scene: CollageScene, r = Math.random): LayoutId {
-  const opts = LAYOUTS_BY_COUNT[Math.min(5, scene.mediaIds.length)] ?? ["hero"];
+  const opts = LAYOUTS_BY_COUNT[Math.min(MAX_PER_SCENE, Math.max(1, scene.mediaIds.length))] ?? ["hero"];
   return opts.includes(scene.layout) ? scene.layout : opts[Math.floor(r() * opts.length)];
 }
 
+export const AUTO_STRUCTURE: ReelStructure = { perScene: 0, layout: "auto" };
+
 /**
- * The "director": groups media into collage scenes with a rhythm that feels
- * edited — a strong single-image opener, then varying group sizes so the
- * reel never settles into a repetitive grid. Videos always get their own stage.
+ * The "director": groups media into collage scenes. Left on Auto it edits with
+ * rhythm (single-photo opener, varied group sizes, no repeated layout twice in
+ * a row, videos on their own). A fixed photo count and/or layout preset
+ * overrides that; a fixed count also lets clips share a scene.
  */
-export function directScenes(ids: string[], media: Record<string, MediaItem>, seed: number): CollageScene[] {
+export function directScenes(
+  ids: string[],
+  media: Record<string, MediaItem>,
+  seed: number,
+  structure: ReelStructure = AUTO_STRUCTURE,
+): CollageScene[] {
   const r = rng(seed);
   const scenes: CollageScene[] = [];
-  const weights: [number, number][] = [[1, 2], [2, 3], [3, 3], [4, 2], [5, 1.2]];
+  const { perScene, layout: preset } = structure;
+  const presetCounts = preset !== "auto" ? LAYOUT_COUNTS[preset] : null;
+  const fullAuto = !perScene && !presetCounts;
+  const weights: [number, number][] = [[1, 2], [2, 3], [3, 3], [4, 2], [5, 1.2]].filter(
+    ([n]) => !presetCounts || presetCounts.includes(n),
+  ) as [number, number][];
   let buf: string[] = [];
   let lastSize = 0;
   let lastLayout: LayoutId | undefined;
 
-  const flushPhotos = () => {
+  const push = (group: string[]) => {
+    const layout = pickLayout(group.length, r, lastLayout, preset);
+    scenes.push({ id: uid("s"), kind: "collage", mediaIds: group, layout, seed: Math.floor(r() * 1e9) });
+    lastSize = group.length;
+    lastLayout = layout;
+  };
+
+  const nextSize = (left: number) => {
+    if (perScene) return Math.min(perScene, left);
+    if (fullAuto && scenes.length === 0) return 1;
+    const pool = weights.filter(([s]) => s <= left && (s !== lastSize || weights.length === 1));
+    if (!pool.length) return Math.min(left, MAX_PER_SCENE);
+    const total = pool.reduce((a, [, w]) => a + w, 0);
+    let x = r() * total;
+    for (const [s, w] of pool) if ((x -= w) <= 0) return s;
+    return pool[0][0];
+  };
+
+  const flush = () => {
     while (buf.length) {
-      let size: number;
-      if (scenes.length === 0) size = 1;
-      else {
-        const pool = weights.filter(([s]) => s <= buf.length && s !== lastSize);
-        const fallback = pool.length ? pool : [[Math.min(buf.length, 5), 1] as [number, number]];
-        const total = fallback.reduce((a, [, w]) => a + w, 0);
-        let x = r() * total;
-        size = fallback[0][0];
-        for (const [s, w] of fallback) { if ((x -= w) <= 0) { size = s; break; } }
+      let size = nextSize(buf.length);
+      // On Auto, avoid stranding one lonely photo at the end of a run.
+      if (!perScene && buf.length - size === 1 && size > 1 && size < MAX_PER_SCENE) {
+        if (!presetCounts || presetCounts.includes(size + 1)) size += 1;
       }
-      // Avoid leaving a lonely single photo at the very end of a run.
-      if (buf.length - size === 1 && size < 5 && size > 1) size += 1;
-      const group = buf.splice(0, size);
-      const layout = pickLayout(group.length, r, lastLayout);
-      scenes.push({ id: uid("s"), kind: "collage", mediaIds: group, layout, seed: Math.floor(r() * 1e9) });
-      lastSize = group.length;
-      lastLayout = layout;
+      push(buf.splice(0, size));
     }
   };
 
   for (const id of ids) {
     const m = media[id];
     if (!m) continue;
-    if (m.kind === "video") {
-      flushPhotos();
-      const layout = pickLayout(1, r, lastLayout);
-      scenes.push({ id: uid("s"), kind: "collage", mediaIds: [id], layout, seed: Math.floor(r() * 1e9) });
-      lastSize = 1;
-      lastLayout = layout;
+    if (m.kind === "video" && !perScene) {
+      flush();
+      push([id]);
     } else buf.push(id);
   }
-  flushPhotos();
+  flush();
   return scenes;
+}
+
+/** Puts collage media back into one flat order (what the library shows). */
+export function orderOf(scenes: Scene[]) {
+  return scenes.flatMap((s) => (s.kind === "collage" ? s.mediaIds : []));
+}
+
+/**
+ * Pours a new media order through the existing scenes, keeping every scene's
+ * size, layout and caption: reordering the library never undoes your edits.
+ */
+export function reflow(scenes: Scene[], order: string[]): Scene[] {
+  let k = 0;
+  return scenes.map((s) => (s.kind === "collage" ? { ...s, mediaIds: s.mediaIds.map(() => order[k++]) } : s));
 }
 
 /** Rebuilds collage scenes while keeping text cards at roughly the same place. */
 export function remix(project: Project, seed: number): Scene[] {
-  const fresh: Scene[] = directScenes(project.order, project.media, seed);
+  const fresh: Scene[] = directScenes(project.order, project.media, seed, project.structure);
   const oldCollages = project.scenes.filter((s) => s.kind === "collage") as CollageScene[];
   // Carry captions over by position.
   fresh.forEach((s, i) => {

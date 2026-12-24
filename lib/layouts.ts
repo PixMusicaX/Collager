@@ -93,11 +93,13 @@ export function computeLayout(layout: LayoutId, aspects: number[], seed: number)
       };
     }
     case "filmstrip": {
-      const fx = 190, fw = REEL_W - 2 * fx, fh = 450, g = 36;
-      const total = fh * 3 + g * 2;
+      const n = Math.max(2, Math.min(4, aspects.length));
+      const fx = 190, fw = REEL_W - 2 * fx, g = 36;
+      const fh = n === 2 ? 620 : n === 3 ? 450 : 340;
+      const total = fh * n + g * (n - 1);
       const y0 = (REEL_H - total) / 2;
       return {
-        tiles: [0, 1, 2].map((i) =>
+        tiles: Array.from({ length: n }, (_, i) => i).map((i) =>
           base({ x: fx, y: y0 + i * (fh + g), w: fw, h: fh, frame: "film", radius: 6, entrance: "fade" }, i, 0.22),
         ),
         decor: { kind: "film", x: fx - 70, y: -200, w: fw + 140, h: REEL_H + 400 },

@@ -1,6 +1,8 @@
 "use client";
 
-import { LAYOUT_LABELS, LAYOUTS_BY_COUNT, PACES, TEXT_PLACEHOLDER, defaultText } from "@/lib/director";
+import { useState } from "react";
+
+import { ALL_LAYOUTS, LAYOUT_COUNTS, LAYOUT_LABELS, LAYOUTS_BY_COUNT, PACES, TEXT_PLACEHOLDER, defaultText } from "@/lib/director";
 import { VIBES } from "@/lib/render";
 import { STILL_STYLES, stillItems, stillPalette } from "@/lib/still";
 import { TEXT_STYLES, hex } from "@/lib/text";
@@ -16,6 +18,9 @@ import {
   type StillBackdrop,
   type StillSettings,
   STILL_VIDEO_CAP,
+  MAX_PER_SCENE,
+  type LayoutId,
+  type ReelStructure,
   type TextScene,
   type TextSpec,
   type Timeline,
@@ -33,6 +38,60 @@ interface Props {
   onDeselect: () => void;
   onProject: (patch: Partial<Pick<Project, "vibe" | "pace" | "grain">>) => void;
   onRemix: () => void;
+  onSceneMedia: (sceneId: string, mediaId: string, action: "earlier" | "later" | "prev-scene" | "next-scene") => void;
+  onSplit: (sceneId: string) => void;
+  onMerge: (sceneId: string) => void;
+  onStructure: (patch: Partial<ReelStructure>) => void;
+}
+
+const countRange = (l: LayoutId) => {
+  const c = LAYOUT_COUNTS[l];
+  return c.length === 1 ? `${c[0]}` : `${c[0]}–${c[c.length - 1]}`;
+};
+
+/** Pick a photo in the scene, then reorder it or send it to a neighbouring scene. */
+function ScenePhotos({ scene, project, canMerge, onSceneMedia, onSplit, onMerge }: {
+  scene: CollageScene;
+  project: Project;
+  canMerge: boolean;
+  onSceneMedia: Props["onSceneMedia"];
+  onSplit: Props["onSplit"];
+  onMerge: Props["onMerge"];
+}) {
+  const [picked, setPicked] = useState<string | null>(scene.mediaIds[0] ?? null);
+  const active = picked && scene.mediaIds.includes(picked) ? picked : scene.mediaIds[0];
+  const idx = scene.mediaIds.indexOf(active);
+  const act = (a: Parameters<Props["onSceneMedia"]>[2]) => onSceneMedia(scene.id, active, a);
+  return (
+    <section>
+      <label className="row-label">Photos in this scene <span>{scene.mediaIds.length}/{MAX_PER_SCENE}</span></label>
+      <div className="scene-photos">
+        {scene.mediaIds.map((id, i) => {
+          const m = project.media[id];
+          if (!m) return null;
+          return (
+            <button key={id} className={`sp-thumb ${id === active ? "on" : ""}`} onClick={() => setPicked(id)} aria-label={`Select photo ${i + 1}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={m.thumbUrl} alt="" />
+              <span>{i + 1}</span>
+              {m.kind === "video" && <em>▶</em>}
+            </button>
+          );
+        })}
+      </div>
+      <div className="sp-actions">
+        <button onClick={() => act("earlier")} disabled={idx <= 0}>‹ Earlier</button>
+        <button onClick={() => act("later")} disabled={idx < 0 || idx >= scene.mediaIds.length - 1}>Later ›</button>
+        <button onClick={() => act("prev-scene")}>⇤ Previous scene</button>
+        <button onClick={() => act("next-scene")}>Next scene ⇥</button>
+      </div>
+      <div className="sp-actions two">
+        <button onClick={() => onSplit(scene.id)} disabled={scene.mediaIds.length < 2}>Split in two</button>
+        <button onClick={() => onMerge(scene.id)} disabled={!canMerge}>Merge with next</button>
+      </div>
+      <p className="hint">Order here is the order photos land in the layout. Moving one out creates a new scene if the next one is full.</p>
+    </section>
+  );
 }
 
 function nearbyColors(project: Project, timeline: Timeline, scene: Scene): RGB[] {
@@ -117,7 +176,7 @@ function DurationControl({ value, natural, onChange }: { value?: number; natural
 }
 
 export function Inspector(props: Props) {
-  const { project, timeline, scene, onScene, onMedia, onMove, onDelete, onDeselect, onProject, onRemix } = props;
+  const { project, timeline, scene, onScene, onMedia, onMove, onDelete, onDeselect, onProject, onRemix, onSceneMedia, onSplit, onMerge, onStructure } = props;
 
   if (!scene) {
     const hasVideo = Object.values(project.media).some((m) => m.kind === "video");
@@ -142,6 +201,39 @@ export function Inspector(props: Props) {
               <button key={p} className={project.pace === p ? "on" : ""} onClick={() => onProject({ pace: p })}>{PACES[p].label}</button>
             ))}
           </div>
+        </section>
+        <section>
+          <label className="row-label">Photos per scene</label>
+          <div className="seg wide">
+            {[0, 1, 2, 3, 4, 5].map((n) => {
+              const preset = project.structure.layout;
+              const ok = n === 0 || preset === "auto" || LAYOUT_COUNTS[preset].includes(n);
+              return (
+                <button key={n} className={project.structure.perScene === n ? "on" : ""} disabled={!ok || !project.order.length} onClick={() => onStructure({ perScene: n })}>
+                  {n === 0 ? "Auto" : n}
+                </button>
+              );
+            })}
+          </div>
+          <label className="row-label top-gap">Layout preset <span>{project.structure.layout === "auto" ? "mixed" : LAYOUT_LABELS[project.structure.layout]}</span></label>
+          <div className="layouts presets">
+            <button className={`layout-chip ${project.structure.layout === "auto" ? "on" : ""}`} disabled={!project.order.length} onClick={() => onStructure({ layout: "auto" })}>
+              <span className="lyt lyt-auto"><i /><i /><i /><i /><i /></span>
+              Auto mix
+            </button>
+            {ALL_LAYOUTS.map((l) => {
+              const n = project.structure.perScene;
+              const ok = !n || LAYOUT_COUNTS[l].includes(n);
+              return (
+                <button key={l} className={`layout-chip ${project.structure.layout === l ? "on" : ""}`} disabled={!ok || !project.order.length} onClick={() => onStructure({ layout: l })}>
+                  <span className={`lyt lyt-${l}`}><i /><i /><i /><i /><i /></span>
+                  {LAYOUT_LABELS[l]}
+                  <small>{countRange(l)} photos</small>
+                </button>
+              );
+            })}
+          </div>
+          <p className="hint">Changing these re-groups the reel (text cards stay put). Tap any scene in the timeline to fine-tune its photos.</p>
         </section>
         <section>
           <label className="toggle">
@@ -219,13 +311,16 @@ export function Inspector(props: Props) {
     );
   }
 
-  const options = LAYOUTS_BY_COUNT[Math.min(5, scene.mediaIds.length)] ?? ["hero"];
+  const options = LAYOUTS_BY_COUNT[Math.min(MAX_PER_SCENE, scene.mediaIds.length)] ?? ["hero"];
   const videos = scene.mediaIds.map((id) => project.media[id]).filter((m) => m?.kind === "video");
+  const nextCollage = timeline.items.slice((it?.index ?? 0) + 1).find((i) => i.scene.kind === "collage")?.scene as CollageScene | undefined;
+  const canMerge = !!nextCollage && nextCollage.mediaIds.length + scene.mediaIds.length <= MAX_PER_SCENE;
   return (
     <aside className="panel inspector">
       {header}
+      <ScenePhotos key={scene.id} scene={scene} project={project} canMerge={canMerge} onSceneMedia={onSceneMedia} onSplit={onSplit} onMerge={onMerge} />
       <section>
-        <label className="row-label">Layout</label>
+        <label className="row-label">Layout <span>for {scene.mediaIds.length} photo{scene.mediaIds.length > 1 ? "s" : ""}</span></label>
         <div className="layouts">
           {options.map((l) => (
             <button key={l} className={`layout-chip ${scene.layout === l ? "on" : ""}`} onClick={() => onScene(scene.id, { layout: l })}>

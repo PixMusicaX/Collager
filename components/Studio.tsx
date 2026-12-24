@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { buildTimeline, directScenes, newTextScene, remix, validLayout } from "@/lib/director";
+import { AUTO_STRUCTURE, buildTimeline, directScenes, newTextScene, orderOf, reflow, remix, validLayout } from "@/lib/director";
+import { uid } from "@/lib/media";
 import { exportReel, type ExportResult } from "@/lib/export";
 import { disposeMedia, importFile, isAppleMobile, isImage, isVideo } from "@/lib/media";
 import type { FontSet } from "@/lib/text";
-import { MAX_ITEMS, type CollageScene, type MediaItem, type ModeId, type Project, type Scene, type StillSettings, type TextScene, type Timeline } from "@/lib/types";
+import { MAX_ITEMS, MAX_PER_SCENE, type CollageScene, type ReelStructure, type MediaItem, type ModeId, type Project, type Scene, type StillSettings, type TextScene, type Timeline } from "@/lib/types";
 import { Inspector, StillInspector } from "./Inspector";
 import { stillDuration } from "@/lib/still";
 import { Library } from "./Library";
@@ -15,6 +16,7 @@ import { TimelineStrip } from "./TimelineStrip";
 const initial: Project = {
   mode: "reel",
   still: { style: "pile", seed: 1337, backdrop: "palette", solid: "#111114" },
+  structure: AUTO_STRUCTURE,
   media: {},
   order: [],
   scenes: [],
@@ -123,7 +125,7 @@ export function Studio() {
       ok.forEach((m) => (media[m.id] = m));
       const ids = ok.map((m) => m.id);
       seedRef.current += 7;
-      const scenes = [...p.scenes, ...directScenes(ids, media, seedRef.current)];
+      const scenes = [...p.scenes, ...directScenes(ids, media, seedRef.current, p.structure)];
       return { ...p, media, order: [...p.order, ...ids], scenes };
     });
   }, [project.order.length]);
@@ -153,8 +155,8 @@ export function Studio() {
       const order = [...p.order];
       const [x] = order.splice(from, 1);
       order.splice(to, 0, x);
-      const next = { ...p, order };
-      return { ...next, scenes: remix(next, seedRef.current) };
+      // Scenes keep their sizes, layouts and captions; the photos flow through them.
+      return { ...p, order, scenes: reflow(p.scenes, order) };
     });
   }, []);
 
@@ -179,8 +181,86 @@ export function Studio() {
       if (i < 0 || j < 0 || j >= p.scenes.length) return p;
       const scenes = [...p.scenes];
       [scenes[i], scenes[j]] = [scenes[j], scenes[i]];
+      return { ...p, scenes, order: orderOf(scenes) };
+    });
+  }, []);
+
+  // ---------- photos within scenes ----------
+  const fixLayout = (s: CollageScene): CollageScene => ({ ...s, layout: validLayout(s) });
+
+  const onSceneMedia = useCallback((sceneId: string, mediaId: string, action: "earlier" | "later" | "prev-scene" | "next-scene") => {
+    setProject((p) => {
+      const scenes = [...p.scenes];
+      const si = scenes.findIndex((s) => s.id === sceneId);
+      const scene = scenes[si];
+      if (!scene || scene.kind !== "collage") return p;
+      const ids = [...scene.mediaIds];
+      const mi = ids.indexOf(mediaId);
+      if (mi < 0) return p;
+
+      if (action === "earlier" || action === "later") {
+        const mj = mi + (action === "earlier" ? -1 : 1);
+        if (mj < 0 || mj >= ids.length) return p;
+        [ids[mi], ids[mj]] = [ids[mj], ids[mi]];
+        scenes[si] = { ...scene, mediaIds: ids };
+      } else {
+        const dir = action === "prev-scene" ? -1 : 1;
+        ids.splice(mi, 1);
+        // Nearest collage scene that way with room; otherwise a new scene right beside this one.
+        let ni = si + dir;
+        while (ni >= 0 && ni < scenes.length && scenes[ni].kind !== "collage") ni += dir;
+        const neighbor = scenes[ni];
+        if (neighbor?.kind === "collage" && neighbor.mediaIds.length < MAX_PER_SCENE) {
+          const nIds = dir < 0 ? [...neighbor.mediaIds, mediaId] : [mediaId, ...neighbor.mediaIds];
+          scenes[ni] = fixLayout({ ...neighbor, mediaIds: nIds });
+        } else {
+          const fresh: CollageScene = { id: uid("s"), kind: "collage", mediaIds: [mediaId], layout: "framed", seed: Math.floor(Math.random() * 1e9) };
+          scenes.splice(dir < 0 ? si : si + 1, 0, fresh);
+        }
+        const at = scenes.indexOf(scene);
+        if (ids.length) scenes[at] = fixLayout({ ...scene, mediaIds: ids });
+        else scenes.splice(at, 1);
+      }
+      return { ...p, scenes, order: orderOf(scenes) };
+    });
+  }, []);
+
+  const onSplit = useCallback((sceneId: string) => {
+    setProject((p) => {
+      const si = p.scenes.findIndex((s) => s.id === sceneId);
+      const s = p.scenes[si];
+      if (!s || s.kind !== "collage" || s.mediaIds.length < 2) return p;
+      const cut = Math.ceil(s.mediaIds.length / 2);
+      const a = fixLayout({ ...s, mediaIds: s.mediaIds.slice(0, cut) });
+      const b = fixLayout({ id: uid("s"), kind: "collage", mediaIds: s.mediaIds.slice(cut), layout: s.layout, seed: Math.floor(Math.random() * 1e9) });
+      const scenes = [...p.scenes];
+      scenes.splice(si, 1, a, b);
       return { ...p, scenes };
     });
+  }, []);
+
+  const onMerge = useCallback((sceneId: string) => {
+    setProject((p) => {
+      const si = p.scenes.findIndex((s) => s.id === sceneId);
+      const s = p.scenes[si];
+      if (!s || s.kind !== "collage") return p;
+      let ni = si + 1;
+      while (ni < p.scenes.length && p.scenes[ni].kind !== "collage") ni++;
+      const next = p.scenes[ni];
+      if (!next || next.kind !== "collage" || s.mediaIds.length + next.mediaIds.length > MAX_PER_SCENE) return p;
+      const scenes = p.scenes.filter((_, i) => i !== ni);
+      scenes[si] = fixLayout({ ...s, mediaIds: [...s.mediaIds, ...next.mediaIds], caption: s.caption ?? next.caption });
+      return { ...p, scenes, order: orderOf(scenes) };
+    });
+  }, []);
+
+  const onStructure = useCallback((patch: Partial<ReelStructure>) => {
+    seedRef.current = Math.floor(Math.random() * 1e9);
+    setProject((p) => {
+      const next = { ...p, structure: { ...p.structure, ...patch } };
+      return { ...next, scenes: remix(next, seedRef.current) };
+    });
+    setSelectedId(null);
   }, []);
 
   const onDelete = useCallback((id: string) => {
@@ -311,6 +391,10 @@ export function Studio() {
           onMedia={onMedia}
           onMove={onMove}
           onDelete={onDelete}
+          onSceneMedia={onSceneMedia}
+          onSplit={onSplit}
+          onMerge={onMerge}
+          onStructure={onStructure}
           onDeselect={() => setSelectedId(null)}
           onProject={(patch) => setProject((p) => ({ ...p, ...patch }))}
           onRemix={() => {

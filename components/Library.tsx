@@ -97,7 +97,7 @@ export function Library({ items, busy, errors, onFiles, onRemove, onReorder, onP
           </li>
         ))}
       </ul>
-      {items.length > 1 && <p className="hint"><span className="hint-pointer">Drag</span><span className="hint-touch">Use ‹ ›</span> to reorder · order re-directs the reel</p>}
+      {items.length > 1 && <p className="hint"><span className="hint-pointer">Drag</span><span className="hint-touch">Use ‹ ›</span> to reorder · photos flow through your scenes in this order</p>}
     </aside>
   );
 }
