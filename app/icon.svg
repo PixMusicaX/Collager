@@ -14,6 +14,6 @@
   <g transform="rotate(8 32 32)">
     <rect x="18" y="12" width="32" height="40" rx="3" fill="#fbfaf7"/>
     <rect x="22" y="16" width="24" height="24" rx="2" fill="url(#g)"/>
-    <text x="34" y="34" text-anchor="middle" font-family="Impact, 'Arial Black', sans-serif" font-weight="900" font-size="15" fill="#160b12">25</text>
+    <text x="34" y="34" text-anchor="middle" font-family="Impact, 'Arial Black', sans-serif" font-weight="900" font-size="15" fill="#160b12">26</text>
   </g>
 </svg>

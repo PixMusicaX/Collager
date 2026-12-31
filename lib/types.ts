@@ -1,7 +1,9 @@
 export const REEL_W = 1080;
 export const REEL_H = 1920;
+/** Default export frame rate; projects can pick 30 or 60. */
 export const FPS = 30;
-export const MAX_ITEMS = 25;
+export type FrameRate = 30 | 60;
+export const MAX_ITEMS = 100;
 /** When any video is in the reel, the whole reel is capped at this length. */
 export const VIDEO_REEL_CAP = 20;
 
@@ -26,6 +28,8 @@ export interface MediaItem {
   videoUrl?: string;
   duration?: number;
   trimStart?: number;
+  /** The file it came from, kept so projects can be saved with their originals. */
+  file?: File;
 }
 
 export type TextStyleId = "classic" | "pill" | "neon" | "typewriter" | "editorial" | "strong";
@@ -95,7 +99,64 @@ export const STILL_VIDEO_CAP = 20;
 export type VibeId = "natural" | "film" | "dream" | "mono" | "velvet";
 export type PaceId = "chill" | "groove" | "snap";
 
-export type ModeId = "reel" | "still";
+export type ModeId = "reel" | "still" | "nest";
+
+/** Weather in the Royal HUD (shared with lib/phantom). */
+export type PhantomWeather = "sun" | "cloud" | "rain" | "snow";
+
+export interface NestPhoto {
+  /** Big title drawn on this photo (it shrinks away with the photo). */
+  headline: string;
+  /** Where this photo's window (the previous frame) ends up; unset = seeded spot. */
+  target?: { x: number; y: number };
+  /** Framing: which part of the photo shows (0..1 each way; 0.5 = centred). */
+  focus?: { x: number; y: number };
+  /** Framing: zoom into the photo, 1 = just fills the frame. */
+  zoom?: number;
+  /** Where the overlay text sits while this photo leads (overrides the video's spot). */
+  textPos?: { x: number; y: number };
+  /** Where this photo's headline sits (centre x, top y); default top centre. */
+  headlinePos?: { x: number; y: number };
+}
+
+export type NestAspect = "portrait" | "square" | "landscape";
+
+/**
+ * Nest: every photo holds the whole previous frame as a window that shrinks
+ * in steps, so the video keeps zooming out through your photos.
+ */
+export interface NestSettings {
+  aspect: NestAspect;
+  /** Seconds each photo leads. */
+  perPhoto: number;
+  /** Window steps per second (the reference edit snaps 6 times a second). */
+  stepRate: number;
+  /** Size of the previous frame at the cut, 0..1 of the frame. */
+  insetStart: number;
+  /** Each step shrinks the window by this factor. */
+  shrink: number;
+  /** "stepped" snaps like the reference; "smooth" glides. */
+  motion: "stepped" | "smooth";
+  /** Seeds the window spots you haven't placed. */
+  seed: number;
+  shadow: boolean;
+  textOn: boolean;
+  left: string;
+  right: string;
+  /** Where the overlay text sits for the whole video (its centre); unset = middle. */
+  textPos?: { x: number; y: number };
+  headlineColor: string;
+  photos: Record<string, NestPhoto>;
+}
+
+/** Output frame size: Nest can be portrait, square or landscape; everything else is 1080×1920. */
+export function frameSize(p: Pick<Project, "mode" | "nest">): { w: number; h: number } {
+  if (p.mode === "nest") {
+    if (p.nest.aspect === "square") return { w: 1080, h: 1080 };
+    if (p.nest.aspect === "landscape") return { w: 1920, h: 1080 };
+  }
+  return { w: REEL_W, h: REEL_H };
+}
 
 /** Most photos one collage scene can hold. */
 export const MAX_PER_SCENE = 9;
@@ -110,6 +171,9 @@ export interface ReelStructure {
 export interface Project {
   mode: ModeId;
   still: StillSettings;
+  nest: NestSettings;
+  /** Export frame rate. */
+  fps: FrameRate;
   structure: ReelStructure;
   media: Record<string, MediaItem>;
   order: string[];

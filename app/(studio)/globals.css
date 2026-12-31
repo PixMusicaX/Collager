@@ -39,8 +39,9 @@ h1, h2, h3 { margin: 0; }
   overflow: hidden;
 }
 .topbar {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 14px 22px;
+  --head-pad: 14px;
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 18px;
+  padding: var(--head-pad) 22px;
   border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; gap: 12px; align-items: center; }
@@ -66,7 +67,7 @@ h1, h2, h3 { margin: 0; }
   box-shadow: 0 3px 12px rgba(255, 79, 139, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.35);
   letter-spacing: 0.02em;
 }
-.top-actions { display: flex; gap: 16px; align-items: center; }
+.top-actions { display: flex; gap: 16px; align-items: center; justify-self: end; }
 .spec { color: var(--muted); font-size: 12px; font-family: var(--font-mono); }
 
 .primary {
@@ -360,12 +361,13 @@ section { margin-bottom: 20px; }
 /* ---------- responsive ---------- */
 @media (max-width: 1100px) {
   .workspace { grid-template-columns: 250px 1fr 300px; }
+  .topbar { grid-template-columns: 1fr auto; row-gap: 12px; }
 }
 @media (max-width: 860px) {
   /* One column: preview, timeline, library, settings. */
   .studio { display: flex; flex-direction: column; height: auto; min-height: 100svh; overflow: visible; }
   .workspace, .workspace.still-mode { display: contents; }
-  .topbar { order: 0; position: sticky; top: 0; z-index: 20; background: rgba(11, 10, 16, 0.92); backdrop-filter: blur(12px); padding: 10px 14px; gap: 10px; }
+  .topbar { order: 0; position: sticky; top: 0; z-index: 20; background: rgba(11, 10, 16, 0.92); backdrop-filter: blur(12px); --head-pad: 10px; padding: 10px 14px; gap: 10px; }
   .stage { order: 1; padding: 14px 12px 6px; }
   .timeline { order: 2; border-top: 0; padding: 8px 12px; }
   .library { order: 3; }
@@ -376,7 +378,8 @@ section { margin-bottom: 20px; }
   .wm-word { font-size: 22px; }
   .wm-25 { font-size: 13px; }
   .logo-mark { width: 30px; height: 30px; }
-  .mode-toggle { width: 120px; }
+  .mode-toggle { width: 130px; }
+  .mode-toggle button { padding-left: 4px; padding-right: 4px; font-size: 12px; }
   .top-actions .primary { padding: 9px 14px; font-size: 13px; white-space: nowrap; }
   .empty-add { display: inline-block; }
   .thumbs { grid-template-columns: repeat(4, 1fr); }
@@ -387,3 +390,79 @@ section { margin-bottom: 20px; }
   .style-chip, .layout-chip { padding-top: 11px; padding-bottom: 11px; }
   input[type="range"] { height: 28px; }
 }
+
+
+/* ---------- fps & nest ---------- */
+.fps-toggle { width: 104px; }
+.fps-toggle button { padding: 6px 4px; font-family: var(--font-mono); font-size: 11.5px; }
+.nest-text { display: grid; gap: 8px; }
+.nest-text input {
+  width: 100%; min-width: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px;
+  padding: 8px 10px; color: var(--text); font: inherit; font-size: 13px;
+}
+.nest-text input:focus { outline: 1px solid var(--accent-b); }
+.nest-sel { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aspect-ico { display: block; border: 2px solid currentColor; border-radius: 3px; margin: 0 auto 4px; }
+.aspect-portrait { width: 11px; height: 19px; }
+.aspect-square { width: 16px; height: 16px; }
+.aspect-landscape { width: 22px; height: 13px; margin-top: 3px; margin-bottom: 7px; }
+/* Non-portrait frames: let width lead so landscape fits the stage. */
+.phone.phone-landscape { height: auto; width: min(100%, 900px); max-height: calc(100vh - 290px); }
+.phone.phone-square { height: min(calc(100vh - 290px), 680px); }
+.nest-page .phone.phone-portrait { height: min(calc(100vh - 170px), 860px); }
+.nest-page .phone.phone-landscape { max-height: calc(100vh - 170px); }
+.nest-page .phone.phone-square { height: min(calc(100vh - 170px), 760px); }
+@media (max-width: 860px) {
+  .phone.phone-landscape, .nest-page .phone.phone-landscape { width: 100%; height: auto; }
+  .phone.phone-square, .nest-page .phone.phone-square { height: auto; width: min(100%, 64svh); }
+}
+
+/* ---------- Nest page theme: cool teal/lime, so it reads apart from Default ---------- */
+.nest-theme {
+  --bg: #070d0f;
+  --panel: #0e171a;
+  --panel-2: #132024;
+  --line: rgba(120, 255, 230, 0.09);
+  --line-2: rgba(120, 255, 230, 0.18);
+  --text: #eaf7f4;
+  --muted: #86a6a0;
+  --accent-a: #d4ff5c;
+  --accent-b: #2ee6c5;
+  --accent-c: #3aa8ff;
+  --grad: linear-gradient(120deg, var(--accent-a), var(--accent-b) 50%, var(--accent-c));
+  background:
+    radial-gradient(1100px 620px at 50% -20%, rgba(46, 230, 197, 0.12), transparent 62%),
+    radial-gradient(800px 600px at 105% 105%, rgba(58, 168, 255, 0.1), transparent 60%),
+    radial-gradient(700px 500px at -5% 100%, rgba(212, 255, 92, 0.06), transparent 60%),
+    var(--bg);
+  color: var(--text);
+}
+.nest-theme input[type="range"] { accent-color: var(--accent-b); }
+.nest-theme .logo-mark { filter: drop-shadow(0 4px 14px rgba(46, 230, 197, 0.4)) hue-rotate(150deg); }
+.nest-theme .wm-word { color: var(--text); }
+.nest-theme .primary { color: #04110e; box-shadow: 0 8px 24px rgba(46, 230, 197, 0.28); }
+.nest-theme .seg button.on { color: #04110e; }
+/* Nested-frames motif behind the preview: echoes the effect. */
+.nest-theme .phone {
+  box-shadow:
+    0 0 0 1px rgba(46, 230, 197, 0.35),
+    0 0 0 10px rgba(46, 230, 197, 0.06),
+    0 0 0 22px rgba(46, 230, 197, 0.035),
+    0 30px 80px rgba(0, 0, 0, 0.6);
+}
+.nest-theme .drag-hint { color: var(--accent-a); }
+.nest-theme .panel-head h2 { letter-spacing: 0.04em; }
+
+/* Header controls stay on one line; the size label gives way first. */
+.top-actions .primary, .top-actions .spec { white-space: nowrap; }
+@media (max-width: 1480px) { .topbar .spec { display: none; } }
+@media (max-width: 860px) {
+  /* Phone header: logo, then the controls, then the page tabs, each a full row. */
+  .topbar { grid-template-columns: 1fr; }
+  .topbar .top-actions { justify-self: stretch; justify-content: space-between; gap: 8px; min-width: 0; }
+}
+
+/* Open / Save next to the logo. */
+.project-btns { display: flex; gap: 6px; margin-left: 10px; }
+.project-btns .ghost { padding: 6px 12px; font-size: 12.5px; white-space: nowrap; }
+@media (max-width: 860px) { .project-btns { margin-left: auto; } }

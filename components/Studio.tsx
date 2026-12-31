@@ -13,10 +13,16 @@ import { stillDuration } from "@/lib/still";
 import { Library } from "./Library";
 import { Preview, type PreviewHandle } from "./Preview";
 import { TimelineStrip } from "./TimelineStrip";
+import { AppNav } from "./AppNav";
+import { ProjectButtons } from "./ProjectButtons";
+import { FpsToggle } from "./FpsToggle";
+import { DEFAULT_NEST } from "@/lib/nest";
 
 const initial: Project = {
   mode: "reel",
   still: { style: "pile", seed: 1337, backdrop: "palette", solid: "#111114" },
+  nest: DEFAULT_NEST,
+  fps: 30,
   structure: AUTO_STRUCTURE,
   media: {},
   order: [],
@@ -26,7 +32,7 @@ const initial: Project = {
   grain: true,
 };
 
-function useCanvasFonts() {
+export function useCanvasFonts() {
   const [fonts, setFonts] = useState<FontSet | null>(null);
   useEffect(() => {
     const css = getComputedStyle(document.documentElement);
@@ -39,7 +45,7 @@ function useCanvasFonts() {
       script: get("--font-script", "cursive"),
     };
     const loads = [
-      `800 80px ${set.sans}`, `700 80px ${set.sans}`, `italic 500 80px ${set.serif}`,
+      `800 80px ${set.sans}`, `700 80px ${set.sans}`, `300 80px ${set.sans}`, `80px ${get("--p5-archivo", "Impact")}`, `italic 500 80px ${set.serif}`,
       `400 80px ${set.mono}`, `400 80px ${set.display}`, `400 80px ${set.script}`,
     ].map((f) => document.fonts.load(f).catch(() => []));
     Promise.all(loads).finally(() => setFonts(set));
@@ -61,7 +67,9 @@ export function Studio() {
 
   const isStill = project.mode === "still";
   const timeline = useMemo<Timeline>(
-    () => (project.mode === "still" ? { items: [], total: stillDuration(project), capped: false } : buildTimeline(project)),
+    () =>
+      project.mode === "still" ? { items: [], total: stillDuration(project), capped: false }
+      : buildTimeline(project),
     [project],
   );
   const empty = isStill ? !project.order.length : !timeline.items.length;
@@ -81,9 +89,9 @@ export function Studio() {
   // If the tab died mid-import last time (iOS does that when memory runs out), say so.
   useEffect(() => {
     try {
-      const n = sessionStorage.getItem("collager25-importing");
+      const n = sessionStorage.getItem("collager26-importing");
       if (n) {
-        sessionStorage.removeItem("collager25-importing");
+        sessionStorage.removeItem("collager26-importing");
         setErrors([`The last import of ${n} file(s) was interrupted, probably by the browser running out of memory. Try adding fewer at a time.`]);
       }
     } catch { /* private mode */ }
@@ -95,12 +103,12 @@ export function Studio() {
     const usable = files.filter((f) => isImage(f) || isVideo(f));
     const errs: string[] = files.filter((f) => !usable.includes(f)).map((f) => `${f.name}: not a photo or video`);
     const room = MAX_ITEMS - project.order.length;
-    if (usable.length > room) errs.push(`Only ${MAX_ITEMS} items fit in one reel — skipped ${usable.length - room}.`);
+    if (usable.length > room) errs.push(`Only ${MAX_ITEMS} items fit in one project — skipped ${usable.length - room}.`);
     const batch = usable.slice(0, Math.max(0, room));
     setErrors(errs);
     if (!batch.length) { setBusy(null); return; }
     setBusy({ done: 0, total: batch.length });
-    try { sessionStorage.setItem("collager25-importing", String(batch.length)); } catch { /* ignore */ }
+    try { sessionStorage.setItem("collager26-importing", String(batch.length)); } catch { /* ignore */ }
     const added: MediaItem[] = [];
     // Decode a few at a time: HEIC conversion is heavy.
     let next = 0, done = 0;
@@ -118,7 +126,7 @@ export function Studio() {
     // Phones decode one at a time: a few 48 MP photos at once can exceed iOS memory.
     await Promise.all(isAppleMobile() ? [worker()] : [worker(), worker(), worker()]);
     const ok = added.filter(Boolean);
-    try { sessionStorage.removeItem("collager25-importing"); } catch { /* ignore */ }
+    try { sessionStorage.removeItem("collager26-importing"); } catch { /* ignore */ }
     setBusy(null);
     if (!ok.length) return;
     setProject((p) => {
@@ -372,7 +380,7 @@ export function Studio() {
     setExporting({ progress: 0, abort });
     try {
       const r = await exportReel(project, timeline, fonts, (progress) => setExporting((e) => (e ? { ...e, progress } : e)), abort.signal);
-      const name = `collager25-${project.mode === "still" ? "still" : "reel"}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}.${r.ext}`;
+      const name = `collager26-${project.mode}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}.${r.ext}`;
       // Built up front so the share sheet opens straight from the tap (iOS requires that).
       const file = new File([r.blob], name, { type: r.blob.type });
       const canShare = typeof navigator !== "undefined" && !!navigator.canShare?.({ files: [file] });
@@ -391,18 +399,38 @@ export function Studio() {
           <LogoMark />
           <div>
             <h1><Wordmark /></h1>
-            <p>25 frames · one story</p>
+            <p>100 frames · one story</p>
           </div>
+          <ProjectButtons
+            kind="default"
+            project={project}
+            disabled={!!exporting || !!busy}
+            onOpen={(state, media) => {
+              Object.values(project.media).forEach(disposeMedia);
+              setSelectedId(null);
+              setProject({ ...initial, ...state, still: { ...initial.still, ...state.still }, nest: { ...DEFAULT_NEST, ...state.nest }, media });
+            }}
+            onBusy={setBusy}
+            onErrors={setErrors}
+          />
         </div>
-        <div className="seg mode-toggle" role="tablist" aria-label="Mode">
-          {(["reel", "still"] as ModeId[]).map((m) => (
-            <button key={m} role="tab" aria-selected={project.mode === m} className={project.mode === m ? "on" : ""} onClick={() => setMode(m)}>
-              {m === "reel" ? "Reel" : "Still"}
-            </button>
-          ))}
-        </div>
+        <AppNav current="default" />
         <div className="top-actions">
-          <span className="spec">{isStill && timeline.total <= 0 ? "1080 × 1920 · PNG" : "1080 × 1920 · 30fps · silent"}</span>
+          <div className="seg mode-toggle" role="tablist" aria-label="Mode">
+            {(["reel", "still"] as ModeId[]).map((m) => (
+              <button key={m} role="tab" aria-selected={project.mode === m} className={project.mode === m ? "on" : ""} onClick={() => setMode(m)}>
+                {m === "reel" ? "Reel" : "Still"}
+              </button>
+            ))}
+          </div>
+          {isStill && timeline.total <= 0 ? (
+            <span className="spec">1080 × 1920 · PNG</span>
+          ) : (
+            <>
+              <span className="spec">1080 × 1920 · silent</span>
+              <FpsToggle value={project.fps} onChange={(fps) => setProject((p) => ({ ...p, fps }))} />
+            </>
+          )}
           <button className="primary" onClick={startExport} disabled={empty || !fonts || !!exporting}>
             {isStill ? (timeline.total > 0 ? "Export video" : "Export image") : "Export reel"}
           </button>
@@ -467,7 +495,7 @@ export function Studio() {
               <>
                 <h3>{isStill ? "Developing your still" : "Developing your reel"}</h3>
                 <div className="bar big"><i style={{ width: `${exporting.progress * 100}%` }} /></div>
-                <p className="hint">{Math.round(exporting.progress * 100)}% · rendering frame by frame at 1080×1920</p>
+                <p className="hint">{Math.round(exporting.progress * 100)}% · rendering frame by frame at 1080×1920, {project.fps}fps</p>
                 <button className="ghost" onClick={() => exporting.abort.abort()}>Cancel</button>
               </>
             ) : result ? (

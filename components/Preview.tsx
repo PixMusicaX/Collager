@@ -3,7 +3,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { activeVideos, renderFrame } from "@/lib/render";
 import type { FontSet } from "@/lib/text";
-import { REEL_H, REEL_W, type Project, type Timeline } from "@/lib/types";
+import { frameSize, type Project, type Timeline } from "@/lib/types";
 
 export interface PreviewHandle {
   seek: (t: number) => void;
@@ -23,12 +23,20 @@ interface Props {
   draggableSceneId: string | null;
   onMoveText: (sceneId: string, x: number, y: number) => void;
   onTime: (t: number) => void;
+  /** Called when a drag begins, with the pointer's spot (0..1). */
+  onDragStart?: (id: string, x: number, y: number) => void;
+  /** Report the pointer unclamped (for dragging a photo around rather than placing text). */
+  rawDrag?: boolean;
+  /** Shown under the preview while something can be dragged on it. */
+  dragHint?: string;
+  /** Empty-state wording. */
+  emptyTitle?: string;
 }
 
 const fmt = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 
 export const Preview = forwardRef<PreviewHandle, Props>(function Preview(
-  { project, timeline, fonts, empty, canPlay, draggableSceneId, onMoveText, onTime },
+  { project, timeline, fonts, empty, canPlay, draggableSceneId, onMoveText, onTime, dragHint, emptyTitle, onDragStart, rawDrag },
   ref,
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -47,9 +55,9 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(
     const active = activeVideos(project, timeline, t);
     const ids = new Set(active.map((a) => a.media.id));
     for (const m of Object.values(project.media)) if (m.video && !ids.has(m.id) && !m.video.paused) m.video.pause();
-    for (const { media, time } of active) {
+    for (const { media, time, hold } of active) {
       const v = media.video!;
-      if (live) {
+      if (live && !hold) {
         if (Math.abs(v.currentTime - time) > 0.25) v.currentTime = time;
         if (v.paused) v.play().catch(() => {});
       } else {
@@ -120,26 +128,38 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(
   }, [syncVideos]);
   useImperativeHandle(ref, () => ({ seek, play, pause }), [seek, play, pause]);
 
+  const pointAt = (e: React.PointerEvent) => {
+    const r = canvasRef.current!.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    if (rawDrag) return { x, y };
+    return { x: Math.min(0.92, Math.max(0.08, x)), y: Math.min(0.92, Math.max(0.06, y)) };
+  };
   const moveFromEvent = (e: React.PointerEvent) => {
     if (!draggableSceneId) return;
-    const r = canvasRef.current!.getBoundingClientRect();
-    const x = Math.min(0.92, Math.max(0.08, (e.clientX - r.left) / r.width));
-    const y = Math.min(0.92, Math.max(0.06, (e.clientY - r.top) / r.height));
+    const { x, y } = pointAt(e);
     onMoveText(draggableSceneId, x, y);
   };
 
+  const size = frameSize(project);
+  const shape = size.w > size.h ? "landscape" : size.w === size.h ? "square" : "portrait";
   return (
     <div className="preview">
-      <div className={`phone ${draggableSceneId ? "can-drag" : ""} ${dragging ? "dragging" : ""}`}>
+      <div
+        className={`phone phone-${shape} ${draggableSceneId ? "can-drag" : ""} ${dragging ? "dragging" : ""}`}
+        style={{ aspectRatio: `${size.w} / ${size.h}` }}
+      >
         <canvas
           ref={canvasRef}
-          width={REEL_W}
-          height={REEL_H}
+          width={size.w}
+          height={size.h}
           onPointerDown={(e) => {
             if (!draggableSceneId) return;
             (e.target as HTMLElement).setPointerCapture(e.pointerId);
             setDragging(true);
-            moveFromEvent(e);
+            if (onDragStart) {
+              const { x, y } = pointAt(e);
+              onDragStart(draggableSceneId, x, y);
+            } else moveFromEvent(e);
           }}
           onPointerMove={(e) => dragging && moveFromEvent(e)}
           onPointerUp={() => setDragging(false)}
@@ -149,8 +169,8 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(
         {empty && (
           <div className="empty-state">
             <div className="empty-orb" />
-            <p>{project.mode === "still" ? "Your still appears here" : "Your reel appears here"}</p>
-            <span>Drop up to 25 photos or clips to begin</span>
+            <p>{emptyTitle ?? (project.mode === "still" ? "Your still appears here" : "Your reel appears here")}</p>
+            <span>Drop up to 100 photos or clips to begin</span>
             <label htmlFor="media-input" className="primary empty-add">Add photos & clips</label>
           </div>
         )}
@@ -175,7 +195,7 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(
         />
         <span className="time">{fmt(time)} / {fmt(timeline.total)}</span>
       </div>) : !empty && <p className="still-note">Still image · 1080 × 1920</p>}
-      {draggableSceneId && <p className="drag-hint">Drag on the preview to place your text</p>}
+      {draggableSceneId && <p className="drag-hint">{dragHint ?? "Drag on the preview to place your text"}</p>}
     </div>
   );
 });

@@ -1,5 +1,6 @@
 import { sceneAt } from "./director";
 import { renderStill, stillVideos } from "./still";
+import { nestVideos, renderNest } from "./nest";
 import { computeLayout, type LayoutResult, type Tile } from "./layouts";
 import { accentize, clamp01, drawText, easeBack, easeOut, mix, rgba, roundRect, type FontSet } from "./text";
 import {
@@ -349,6 +350,8 @@ function drawTextCard(ctx: CanvasRenderingContext2D, it: TimedScene, lt: number,
 }
 
 export function drawFinish(ctx: CanvasRenderingContext2D, project: Project, frameNo: number, time: number) {
+  // Sized from the canvas: Nest frames can be square or landscape.
+  const FW = ctx.canvas.width, FH = ctx.canvas.height;
   const v = VIBES[project.vibe];
   if (v.glow) {
     const b = bloom();
@@ -358,28 +361,28 @@ export function drawFinish(ctx: CanvasRenderingContext2D, project: Project, fram
     ctx.globalCompositeOperation = "screen";
     ctx.globalAlpha = 0.28;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(b, 0, 0, REEL_W, REEL_H);
+    ctx.drawImage(b, 0, 0, FW, FH);
     ctx.restore();
   }
   if (v.leak) {
-    const x = REEL_W * (0.9 + 0.15 * Math.sin(time * 0.6));
-    const y = REEL_H * (0.12 + 0.1 * Math.cos(time * 0.45));
-    const g = ctx.createRadialGradient(x, y, 0, x, y, REEL_H * 0.6);
+    const x = FW * (0.9 + 0.15 * Math.sin(time * 0.6));
+    const y = FH * (0.12 + 0.1 * Math.cos(time * 0.45));
+    const g = ctx.createRadialGradient(x, y, 0, x, y, FH * 0.6);
     g.addColorStop(0, "rgba(255,140,60,0.34)");
     g.addColorStop(0.5, "rgba(255,70,90,0.10)");
     g.addColorStop(1, "rgba(255,70,90,0)");
     ctx.save();
     ctx.globalCompositeOperation = "screen";
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, REEL_W, REEL_H);
+    ctx.fillRect(0, 0, FW, FH);
     ctx.restore();
   }
   if (v.vignette > 0) {
-    const g = ctx.createRadialGradient(REEL_W / 2, REEL_H / 2, REEL_H * 0.32, REEL_W / 2, REEL_H / 2, REEL_H * 0.75);
+    const g = ctx.createRadialGradient(FW / 2, FH / 2, FH * 0.32, FW / 2, FH / 2, FH * 0.75);
     g.addColorStop(0, "rgba(0,0,0,0)");
     g.addColorStop(1, `rgba(0,0,0,${v.vignette})`);
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, REEL_W, REEL_H);
+    ctx.fillRect(0, 0, FW, FH);
   }
   if (project.grain && v.grain > 0) {
     const gc = grain();
@@ -390,7 +393,7 @@ export function drawFinish(ctx: CanvasRenderingContext2D, project: Project, fram
     ctx.globalAlpha = v.grain;
     ctx.translate(-ox, -oy);
     ctx.fillStyle = pat;
-    ctx.fillRect(0, 0, REEL_W + 256, REEL_H + 256);
+    ctx.fillRect(0, 0, FW + 256, FH + 256);
     ctx.restore();
   }
 }
@@ -405,6 +408,10 @@ export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, tl:
   ctx.globalCompositeOperation = "source-over";
   if (project.mode === "still") {
     renderStill(ctx, project, t, fonts);
+    return null;
+  }
+  if (project.mode === "nest") {
+    renderNest(ctx, project, t, fonts);
     return null;
   }
   const it = sceneAt(tl, t);
@@ -429,8 +436,9 @@ export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, tl:
 }
 
 /** Videos that should be visible at time t, with the clip time to show. */
-export function activeVideos(project: Project, tl: Timeline, t: number) {
+export function activeVideos(project: Project, tl: Timeline, t: number): { media: MediaItem; time: number; hold?: boolean }[] {
   if (project.mode === "still") return stillVideos(project, t);
+  if (project.mode === "nest") return nestVideos(project, t);
   const it = sceneAt(tl, t);
   const out: { media: MediaItem; time: number }[] = [];
   if (!it || it.scene.kind !== "collage") return out;

@@ -90,7 +90,7 @@ export function computeStill(style: StillStyleId, items: MediaItem[], seed: numb
     }
     case "masonry": {
       const m = 34, g = 14;
-      const cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 10 ? 3 : 4;
+      const cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 10 ? 3 : n <= 30 ? 4 : n <= 56 ? 5 : n <= 80 ? 6 : 7;
       const colW = (REEL_W - 2 * m - g * (cols - 1)) / cols;
       const colItems: number[][] = Array.from({ length: cols }, () => []);
       const heights = new Array(cols).fill(0);
@@ -114,13 +114,15 @@ export function computeStill(style: StillStyleId, items: MediaItem[], seed: numb
       return { tiles, order: seq };
     }
     case "contact": {
-      const cols = n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5;
+      const cols = n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : n <= 25 ? 5 : n <= 42 ? 6 : n <= 63 ? 7 : n <= 80 ? 8 : 9;
       const sheet: Area = { x: 120, y: 240, w: REEL_W - 240, h: REEL_H - 420 };
       const cs = cells(n, sheet, cols);
       const tiles = cs.map((c) => {
-        let w = c.cw - 22;
-        let h = Math.min(w * 1.3, c.ch - 52);
-        if (h < w * 0.6) { h = c.ch - 52; w = Math.min(w, h / 0.75); }
+        // Gutters and the frame-number strip shrink with the cells on big sheets.
+        const pad = Math.min(22, c.cw * 0.12), label = Math.min(52, c.ch * 0.3);
+        let w = c.cw - pad;
+        let h = Math.min(w * 1.3, c.ch - label);
+        if (h < w * 0.6) { h = c.ch - label; w = Math.min(w, h / 0.75); }
         return still({ x: c.cx - w / 2, y: c.cy - h / 2 - 12, w, h, frame: "film", radius: 3 });
       });
       return { tiles, order: seq };
@@ -200,9 +202,10 @@ function drawContactSheet(ctx: CanvasRenderingContext2D, tiles: Tile[], fonts: F
   ctx.fillStyle = "#ff9a3c";
   ctx.font = `700 26px ${fonts.mono}`;
   ctx.textBaseline = "middle";
-  ctx.fillText(`◂ COLLAGER25 · 400 · ${tiles.length} EXP`, x + 56, y + 46);
-  ctx.font = `700 22px ${fonts.mono}`;
-  tiles.forEach((t, i) => ctx.fillText(`${i + 1}${i % 2 ? "A" : ""} ▸`, t.x + 2, t.y + t.h + 24));
+  ctx.fillText(`◂ COLLAGER26 · 400 · ${tiles.length} EXP`, x + 56, y + 46);
+  const fs = Math.max(10, Math.min(22, tiles[0] ? tiles[0].w * 0.16 : 22));
+  ctx.font = `700 ${fs}px ${fonts.mono}`;
+  tiles.forEach((t, i) => ctx.fillText(`${i + 1}${i % 2 ? "A" : ""} ▸`, t.x + 2, t.y + t.h + fs * 1.1));
   ctx.restore();
 }
 

@@ -1,7 +1,10 @@
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeVideo } from "mediabunny";
 import { activeVideos, renderFrame } from "./render";
 import type { FontSet } from "./text";
-import { FPS, REEL_H, REEL_W, type Project, type Timeline } from "./types";
+import { frameSize, type Project, type Timeline } from "./types";
+
+/** More frames need more bits for the same look. */
+const bitrateFor = (project: Project) => (project.fps === 60 ? 16_000_000 : 10_000_000);
 
 export interface ExportResult {
   blob: Blob;
@@ -21,17 +24,19 @@ function seek(v: HTMLVideoElement, time: number) {
   });
 }
 
-function makeCanvas() {
+function makeCanvas(project: Project) {
+  const { w, h } = frameSize(project);
   const c = document.createElement("canvas");
-  c.width = REEL_W;
-  c.height = REEL_H;
+  c.width = w;
+  c.height = h;
   return c;
 }
 
-async function canUseMediabunny() {
+async function canUseMediabunny(project: Project) {
   if (typeof VideoEncoder === "undefined") return false;
   try {
-    return await canEncodeVideo("avc", { width: REEL_W, height: REEL_H });
+    const { w, h } = frameSize(project);
+    return await canEncodeVideo("avc", { width: w, height: h, bitrate: bitrateFor(project) });
   } catch {
     return false;
   }
@@ -42,13 +47,14 @@ async function exportWebCodecs(
   project: Project, tl: Timeline, fonts: FontSet,
   onProgress: (p: number) => void, signal: AbortSignal,
 ): Promise<ExportResult> {
-  const canvas = makeCanvas();
+  const canvas = makeCanvas(project);
   const ctx = canvas.getContext("2d", { alpha: false })!;
   const output = new Output({
     format: new Mp4OutputFormat({ fastStart: "in-memory" }),
     target: new BufferTarget(),
   });
-  const source = new CanvasSource(canvas, { codec: "avc", bitrate: 10_000_000, keyFrameInterval: 2 });
+  const FPS = project.fps;
+  const source = new CanvasSource(canvas, { codec: "avc", bitrate: bitrateFor(project), keyFrameInterval: 2 });
   output.addVideoTrack(source, { frameRate: FPS });
   await output.start();
   Object.values(project.media).forEach((m) => m.video?.pause());
@@ -78,15 +84,16 @@ async function exportRecorder(
   project: Project, tl: Timeline, fonts: FontSet,
   onProgress: (p: number) => void, signal: AbortSignal,
 ): Promise<ExportResult> {
-  const canvas = makeCanvas();
+  const canvas = makeCanvas(project);
   const ctx = canvas.getContext("2d", { alpha: false })!;
   const mime = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((m) =>
     MediaRecorder.isTypeSupported(m),
   );
   if (!mime) throw new Error("This browser can't record video. Try a recent Chrome, Edge or Safari.");
   renderFrame(ctx, project, tl, 0, fonts);
+  const FPS = project.fps;
   const stream = canvas.captureStream(FPS);
-  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 10_000_000 });
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrateFor(project) });
   const chunks: Blob[] = [];
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   const stopped = new Promise<void>((r) => (rec.onstop = () => r()));
@@ -99,8 +106,13 @@ async function exportRecorder(
       const active = activeVideos(project, tl, t);
       const ids = new Set(active.map((a) => a.media.id));
       Object.values(project.media).forEach((m) => { if (m.video && !ids.has(m.id)) m.video.pause(); });
-      for (const { media, time } of active) {
+      for (const { media, time, hold } of active) {
         const v = media.video!;
+        if (hold) {
+          if (!v.paused) v.pause();
+          if (Math.abs(v.currentTime - time) > 0.03) v.currentTime = time;
+          continue;
+        }
         if (Math.abs(v.currentTime - time) > 0.3) v.currentTime = time;
         if (v.paused) v.play().catch(() => {});
       }
@@ -126,13 +138,13 @@ export async function exportReel(
 ): Promise<ExportResult> {
   if (tl.total <= 0) {
     // A still with no video is simply a full-resolution image.
-    const canvas = makeCanvas();
+    const canvas = makeCanvas(project);
     renderFrame(canvas.getContext("2d", { alpha: false })!, project, tl, 0, fonts);
     const blob = await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("Could not encode image"))), "image/png"));
     onProgress(1);
     return { blob, ext: "png", engine: "image" };
   }
-  if (await canUseMediabunny()) {
+  if (await canUseMediabunny(project)) {
     try {
       return await exportWebCodecs(project, tl, fonts, onProgress, signal);
     } catch (e) {

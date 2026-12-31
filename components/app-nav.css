@@ -1,0 +1,63 @@
+/*
+ * Shared navbar. Each page's header is a three-column grid
+ * (logo · tabs · controls) and sets --head-pad, its vertical padding, so the
+ * tabs fill the full header height and the underline sits on its bottom edge.
+ */
+.app-tabs {
+  --tab-accent: #fff;
+  display: flex;
+  justify-content: center;
+  align-self: stretch;
+  gap: 4px;
+  margin: calc(-1 * var(--head-pad, 14px)) 0;
+  font-family: var(--font-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.app-tabs a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+.app-tabs a:hover { color: rgba(255, 255, 255, 0.85); }
+.app-tabs a.on { color: #fff; font-weight: 600; }
+.app-tabs a::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--tab-accent);
+  transform: scaleX(0);
+  transition: transform 0.2s ease;
+}
+.app-tabs a.on::after { transform: scaleX(1); }
+.app-tabs a:not(.on):hover::after { transform: scaleX(0.4); opacity: 0.35; }
+
+.app-tabs[data-page="default"] { --tab-accent: linear-gradient(90deg, #ffb36b, #ff4f8b, #8b5cff); }
+.app-tabs[data-page="nest"] { --tab-accent: linear-gradient(90deg, #d4ff5c, #2ee6c5, #3aa8ff); }
+.app-tabs[data-page="royal"] { --tab-accent: #e60012; }
+
+/* Narrow screens: tabs get their own row across the bottom of the header. */
+@media (max-width: 1100px) {
+  .app-tabs {
+    order: 3;
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 40px;
+    margin: 0 0 calc(-1 * var(--head-pad, 14px));
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .app-tabs a { flex: 1; justify-content: center; padding: 0 8px; }
+}
