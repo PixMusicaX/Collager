@@ -1,6 +1,6 @@
 # collager26
 
-**100 frames · one story.** Three pages, switched from the navbar in each header: **Default** (`/`, living photo collages and 1080×1920 silent reels), **Nest** (`/nest`, nested zoom-out videos) and **Royal** (`/royal`, a Persona 5–style transition randomizer; `/phantom` redirects there). Built with Next.js.
+**100 frames · one story.** A home page (`/`) and three studios, switched from the navbar in each header: **Default** (`/default`, living photo collages and 1080×1920 silent reels), **Nest** (`/nest`, nested zoom-out videos) and **Royal** (`/royal`, a Persona 5–style transition randomizer; `/phantom` redirects there). Built with Next.js.
 
 ```bash
 npm install

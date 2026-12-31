@@ -2,7 +2,8 @@ import Link from "next/link";
 import "./app-nav.css";
 
 export const APPS = [
-  { id: "default", label: "Default", href: "/" },
+  { id: "home", label: "Home", href: "/" },
+  { id: "default", label: "Default", href: "/default" },
   { id: "nest", label: "Nest", href: "/nest" },
   { id: "royal", label: "Royal", href: "/royal" },
 ] as const;
