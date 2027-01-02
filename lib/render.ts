@@ -1,6 +1,7 @@
 import { sceneAt } from "./director";
 import { renderStill, stillVideos } from "./still";
 import { nestVideos, renderNest } from "./nest";
+import { renderTravel, travelVideos } from "./travel";
 import { computeLayout, type LayoutResult, type Tile } from "./layouts";
 import { accentize, clamp01, drawText, easeBack, easeOut, mix, rgba, roundRect, type FontSet } from "./text";
 import {
@@ -414,6 +415,11 @@ export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, tl:
     renderNest(ctx, project, t, fonts);
     return null;
   }
+  if (project.mode === "travel") {
+    // No running time means a still: the finished map.
+    renderTravel(ctx, project, t, fonts);
+    return null;
+  }
   const it = sceneAt(tl, t);
   if (!it) {
     drawBackdrop(ctx, [[110, 80, 200], [255, 110, 150], [30, 20, 60]], t);
@@ -439,6 +445,7 @@ export function renderFrame(ctx: CanvasRenderingContext2D, project: Project, tl:
 export function activeVideos(project: Project, tl: Timeline, t: number): { media: MediaItem; time: number; hold?: boolean }[] {
   if (project.mode === "still") return stillVideos(project, t);
   if (project.mode === "nest") return nestVideos(project, t);
+  if (project.mode === "travel") return travelVideos(project, t);
   const it = sceneAt(tl, t);
   const out: { media: MediaItem; time: number }[] = [];
   if (!it || it.scene.kind !== "collage") return out;

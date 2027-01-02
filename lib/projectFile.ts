@@ -11,7 +11,9 @@ import type { MediaItem, Project } from "./types";
 
 const MAGIC = "C26PROJ1";
 
-export type ProjectKind = "default" | "nest" | "royal";
+export type ProjectKind = "default" | "nest" | "travel" | "royal";
+/** The pages that share the studio Project. */
+export type StudioKind = Exclude<ProjectKind, "royal">;
 
 export interface SavedMedia {
   /** The id the project refers to it by. */
@@ -65,7 +67,7 @@ export async function readProjectFile<S>(file: File, expect: ProjectKind): Promi
   at += len;
   if (manifest.version !== 1) throw new Error("This project was saved by a newer version of collager26.");
   if (manifest.kind !== expect) {
-    const page = { default: "Default", nest: "Nest", royal: "Royal" }[manifest.kind] ?? manifest.kind;
+    const page = { default: "Default", nest: "Nest", travel: "Travel", royal: "Royal" }[manifest.kind] ?? manifest.kind;
     throw new Error(`This is a ${page} project. Open it from the ${page} page.`);
   }
   const files = new Map<string, File>();
@@ -124,7 +126,7 @@ export function projectFileName(kind: ProjectKind) {
   return `collager26-${kind}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}${PROJECT_EXT}`;
 }
 
-/* ---------- Default and Nest: the studio Project ---------- */
+/* ---------- Default, Nest and Travel: the studio Project ---------- */
 
 
 /** The Project without its in-memory media (bitmaps, video elements). */
@@ -160,7 +162,7 @@ async function fileFor(m: MediaItem): Promise<{ blob: Blob; name: string; type: 
 }
 
 /** Builds a studio page's project file; `copies` counts items saved from the page's copy rather than the original. */
-export async function studioProjectBlob(kind: "default" | "nest", project: Project) {
+export async function studioProjectBlob(kind: StudioKind, project: Project) {
   const { media, ...state } = project;
   const items = project.order.map((id) => media[id]).filter(Boolean);
   const files = await Promise.all(items.map(fileFor));
@@ -176,7 +178,7 @@ export async function studioProjectBlob(kind: "default" | "nest", project: Proje
  * saved ids so scenes, order and per-photo settings still line up.
  */
 export async function openStudioProject(
-  file: File, kind: "default" | "nest", importFile: (f: File) => Promise<MediaItem>,
+  file: File, kind: StudioKind, importFile: (f: File) => Promise<MediaItem>,
   onProgress: (done: number, total: number) => void,
 ): Promise<{ state: SavedStudio; media: Record<string, MediaItem>; errors: string[] }> {
   const { manifest, files } = await readProjectFile<SavedStudio>(file, kind);

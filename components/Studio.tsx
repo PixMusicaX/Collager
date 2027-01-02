@@ -17,11 +17,13 @@ import { AppNav } from "./AppNav";
 import { ProjectButtons } from "./ProjectButtons";
 import { FpsToggle } from "./FpsToggle";
 import { DEFAULT_NEST } from "@/lib/nest";
+import { DEFAULT_TRAVEL } from "@/lib/travel";
 
 const initial: Project = {
   mode: "reel",
   still: { style: "pile", seed: 1337, backdrop: "palette", solid: "#111114" },
   nest: DEFAULT_NEST,
+  travel: DEFAULT_TRAVEL,
   fps: 30,
   structure: AUTO_STRUCTURE,
   media: {},

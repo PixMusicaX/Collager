@@ -69,7 +69,7 @@
   font-family: var(--font-serif); font-style: italic; font-weight: 600; font-size: 32px;
   letter-spacing: -0.02em; margin-bottom: 26px;
 }
-.studio-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.studio-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
 .studio-card {
   --card-accent: var(--grad);
   --card-glow: rgba(255, 79, 139, 0.22);
@@ -79,6 +79,7 @@
 }
 .studio-card:hover { transform: translateY(-4px); border-color: var(--line-2); box-shadow: 0 24px 50px var(--card-glow); }
 .card-nest { --card-accent: linear-gradient(120deg, #d4ff5c, #2ee6c5, #3aa8ff); --card-glow: rgba(46, 230, 197, 0.18); }
+.card-travel { --card-accent: linear-gradient(120deg, #ffe29a, #ffb648, #ff7d4d); --card-glow: rgba(255, 182, 72, 0.18); }
 .card-royal { --card-accent: #e60012; --card-glow: rgba(230, 0, 18, 0.22); }
 .studio-card h3 { font-family: var(--font-display); font-weight: 400; font-size: 34px; text-transform: uppercase; letter-spacing: 0.01em; }
 .card-kicker { margin: 18px 0 6px; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
@@ -111,6 +112,14 @@
 .art-nest i i i { background: linear-gradient(140deg, #3aa8ff, #8b5cff); }
 .art-nest i i i i { background: #fbfaf7; }
 @keyframes nest-pulse { from { transform: scale(1.12); } to { transform: scale(0.92); } }
+.art-travel { background: #efe5cf; }
+.art-travel svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.art-travel path { fill: none; stroke: #c2452d; stroke-width: 3; stroke-dasharray: 9 7; stroke-linecap: round; }
+.art-travel circle { fill: #c2452d; stroke: #fff; stroke-width: 2.5; }
+.art-travel i { position: absolute; border: 4px solid #fff; border-radius: 3px; box-shadow: 0 6px 14px rgba(80, 50, 20, 0.35); }
+.art-travel i:nth-of-type(1) { left: 15%; top: 14%; width: 44px; height: 58px; transform: rotate(-5deg); background: linear-gradient(160deg, #ffcf8a, #ff6f6f); }
+.art-travel i:nth-of-type(2) { left: 53%; bottom: 9%; width: 50px; height: 50px; transform: rotate(4deg); background: linear-gradient(200deg, #8be0ff, #3a6df0); }
+.art-travel i:nth-of-type(3) { right: 15%; bottom: 20%; width: 62px; height: 46px; transform: rotate(-3deg); background: linear-gradient(140deg, #d4ff5c, #2ea884); }
 .art-royal { background: #0b0b0b; }
 .art-royal i {
   position: absolute; inset: -20% -10%; background: #e60012;

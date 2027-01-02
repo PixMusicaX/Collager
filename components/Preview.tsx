@@ -31,12 +31,14 @@ interface Props {
   dragHint?: string;
   /** Empty-state wording. */
   emptyTitle?: string;
+  /** The line under a preview that has nothing to play. */
+  stillNote?: string;
 }
 
 const fmt = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 
 export const Preview = forwardRef<PreviewHandle, Props>(function Preview(
-  { project, timeline, fonts, empty, canPlay, draggableSceneId, onMoveText, onTime, dragHint, emptyTitle, onDragStart, rawDrag },
+  { project, timeline, fonts, empty, canPlay, draggableSceneId, onMoveText, onTime, dragHint, emptyTitle, onDragStart, rawDrag, stillNote },
   ref,
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -194,7 +196,7 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(
           aria-label="Scrub"
         />
         <span className="time">{fmt(time)} / {fmt(timeline.total)}</span>
-      </div>) : !empty && <p className="still-note">Still image · 1080 × 1920</p>}
+      </div>) : !empty && <p className="still-note">{stillNote ?? "Still image · 1080 × 1920"}</p>}
       {draggableSceneId && <p className="drag-hint">{dragHint ?? "Drag on the preview to place your text"}</p>}
     </div>
   );

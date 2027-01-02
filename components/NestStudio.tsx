@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { exportReel, type ExportResult } from "@/lib/export";
 import { disposeMedia, importFile, isAppleMobile, isImage, isVideo } from "@/lib/media";
 import { DEFAULT_NEST, NEST_SIZES, nestDuration, nestOverflow, nestSettledTime } from "@/lib/nest";
+import { DEFAULT_TRAVEL } from "@/lib/travel";
 import { AUTO_STRUCTURE } from "@/lib/director";
 import { MAX_ITEMS, frameSize, type MediaItem, type NestPhoto, type NestSettings, type Project, type Timeline } from "@/lib/types";
 import { AppNav } from "./AppNav";
@@ -19,6 +20,7 @@ const initial: Project = {
   mode: "nest",
   still: { style: "pile", seed: 1337, backdrop: "palette", solid: "#111114" },
   nest: DEFAULT_NEST,
+  travel: DEFAULT_TRAVEL,
   fps: 30,
   structure: AUTO_STRUCTURE,
   media: {},

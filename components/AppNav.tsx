@@ -5,6 +5,7 @@ export const APPS = [
   { id: "home", label: "Home", href: "/" },
   { id: "default", label: "Default", href: "/default" },
   { id: "nest", label: "Nest", href: "/nest" },
+  { id: "travel", label: "Travel", href: "/travel" },
   { id: "royal", label: "Royal", href: "/royal" },
 ] as const;
 

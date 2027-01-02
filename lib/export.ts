@@ -45,7 +45,7 @@ async function canUseMediabunny(project: Project) {
 /** Frame-accurate, faster-than-realtime MP4 export via WebCodecs (through Mediabunny). */
 async function exportWebCodecs(
   project: Project, tl: Timeline, fonts: FontSet,
-  onProgress: (p: number) => void, signal: AbortSignal,
+  onProgress: (p: number) => void, signal: AbortSignal, prepare?: (t: number) => Promise<void>,
 ): Promise<ExportResult> {
   const canvas = makeCanvas(project);
   const ctx = canvas.getContext("2d", { alpha: false })!;
@@ -64,6 +64,7 @@ async function exportWebCodecs(
     for (let i = 0; i < frames; i++) {
       if (signal.aborted) throw new DOMException("Export cancelled", "AbortError");
       const t = i / FPS;
+      await prepare?.(t);
       for (const { media, time } of activeVideos(project, tl, t)) await seek(media.video!, time);
       renderFrame(ctx, project, tl, t, fonts);
       // Resolves once the encoder and muxer are ready for more: built-in backpressure.
@@ -135,6 +136,8 @@ async function exportRecorder(
 export async function exportReel(
   project: Project, tl: Timeline, fonts: FontSet,
   onProgress: (p: number) => void, signal: AbortSignal,
+  /** Loads anything a frame needs before it is drawn. */
+  prepare?: (t: number) => Promise<void>,
 ): Promise<ExportResult> {
   if (tl.total <= 0) {
     // A still with no video is simply a full-resolution image.
@@ -146,7 +149,7 @@ export async function exportReel(
   }
   if (await canUseMediabunny(project)) {
     try {
-      return await exportWebCodecs(project, tl, fonts, onProgress, signal);
+      return await exportWebCodecs(project, tl, fonts, onProgress, signal, prepare);
     } catch (e) {
       if ((e as Error)?.name === "AbortError") throw e;
       console.warn("WebCodecs export failed, falling back to MediaRecorder", e);

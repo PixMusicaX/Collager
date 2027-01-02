@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { importFile } from "@/lib/media";
-import { openStudioProject, pickProjectFile, projectFileName, saveBlob, studioProjectBlob, type SavedStudio } from "@/lib/projectFile";
+import { openStudioProject, pickProjectFile, projectFileName, saveBlob, studioProjectBlob, type SavedStudio, type StudioKind } from "@/lib/projectFile";
 import type { MediaItem, Project } from "@/lib/types";
 
 interface Props {
-  kind: "default" | "nest";
+  kind: StudioKind;
   project: Project;
   disabled?: boolean;
   /** Replace the page's project with an opened one. */

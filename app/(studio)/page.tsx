@@ -23,6 +23,15 @@ const STUDIOS = [
     bullets: ["Stepped or smooth", "Per-photo framing", "3 frame sizes"],
   },
   {
+    id: "travel",
+    href: "/travel",
+    name: "Travel",
+    kicker: "Travel slideshow",
+    blurb:
+      "Your photos play one by one over a faded map that follows your route from stop to stop. Places come from each photo's own GPS, or set them yourself.",
+    bullets: ["Places from photos", "Square, portrait, landscape", "4 map styles"],
+  },
+  {
     id: "royal",
     href: "/royal",
     name: "Royal",
@@ -84,13 +93,19 @@ export default function HomePage() {
         </section>
 
         <section id="studios" className="studios">
-          <h2 className="section-title">Three studios, one toolkit</h2>
+          <h2 className="section-title">Four studios, one toolkit</h2>
           <div className="studio-grid">
             {STUDIOS.map((s) => (
               <Link key={s.id} href={s.href} className={`studio-card card-${s.id}`}>
                 <div className={`card-art art-${s.id}`} aria-hidden>
                   {s.id === "default" && (<><i /><i /><i /><i /></>)}
                   {s.id === "nest" && (<i><i><i><i /></i></i></i>)}
+                  {s.id === "travel" && (
+                    <>
+                      <svg viewBox="0 0 300 150" preserveAspectRatio="xMidYMid slice"><path d="M40 112 Q95 20 150 78 T268 44" /><circle cx="40" cy="112" r="6" /><circle cx="150" cy="78" r="6" /><circle cx="268" cy="44" r="6" /></svg>
+                      <i /><i /><i />
+                    </>
+                  )}
                   {s.id === "royal" && (<><i /><b>CUT!</b></>)}
                 </div>
                 <p className="card-kicker">{s.kicker}</p>

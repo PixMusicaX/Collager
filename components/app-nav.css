@@ -48,6 +48,7 @@
 .app-tabs[data-page="home"],
 .app-tabs[data-page="default"] { --tab-accent: linear-gradient(90deg, #ffb36b, #ff4f8b, #8b5cff); }
 .app-tabs[data-page="nest"] { --tab-accent: linear-gradient(90deg, #d4ff5c, #2ee6c5, #3aa8ff); }
+.app-tabs[data-page="travel"] { --tab-accent: linear-gradient(90deg, #ffe29a, #ffb648, #ff7d4d); }
 .app-tabs[data-page="royal"] { --tab-accent: #e60012; }
 
 /* Narrow screens: tabs get their own row across the bottom of the header. */

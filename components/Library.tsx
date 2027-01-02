@@ -11,9 +11,15 @@ interface Props {
   onRemove: (id: string) => void;
   onReorder: (from: number, to: number) => void;
   onPick: (id: string) => void;
+  /** Highlights one item. */
+  selectedId?: string | null;
+  /** Small note on a thumbnail. */
+  tagOf?: (m: MediaItem) => string | null;
+  /** Replaces the line under the thumbnails. */
+  orderHint?: string;
 }
 
-export function Library({ items, busy, errors, onFiles, onRemove, onReorder, onPick }: Props) {
+export function Library({ items, busy, errors, onFiles, onRemove, onReorder, onPick, selectedId, tagOf, orderHint }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
@@ -76,7 +82,7 @@ export function Library({ items, busy, errors, onFiles, onRemove, onReorder, onP
           <li
             key={m.id}
             draggable
-            className={dragIdx === i ? "dragging" : ""}
+            className={`${dragIdx === i ? "dragging" : ""} ${selectedId === m.id ? "picked" : ""}`}
             onDragStart={(e) => { setDragIdx(i); e.dataTransfer.effectAllowed = "move"; }}
             onDragOver={(e) => { if (dragIdx !== null) e.preventDefault(); }}
             onDrop={(e) => { e.preventDefault(); if (dragIdx !== null && dragIdx !== i) onReorder(dragIdx, i); setDragIdx(null); }}
@@ -88,6 +94,7 @@ export function Library({ items, busy, errors, onFiles, onRemove, onReorder, onP
             <img src={m.thumbUrl} alt="" />
             <span className="idx">{i + 1}</span>
             {m.kind === "video" && <span className="badge">▶ {m.duration ? `${m.duration.toFixed(0)}s` : ""}</span>}
+            {tagOf?.(m) && <span className="tag">{tagOf(m)}</span>}
             <button className="x" aria-label={`Remove ${m.name}`} onClick={(e) => { e.stopPropagation(); onRemove(m.id); }}>×</button>
             {/* Touch screens can't drag-reorder reliably, so they get arrows. */}
             <span className="nudge">
@@ -97,7 +104,7 @@ export function Library({ items, busy, errors, onFiles, onRemove, onReorder, onP
           </li>
         ))}
       </ul>
-      {items.length > 1 && <p className="hint"><span className="hint-pointer">Drag</span><span className="hint-touch">Use ‹ ›</span> to reorder · photos flow through your scenes in this order</p>}
+      {items.length > 1 && <p className="hint"><span className="hint-pointer">Drag</span><span className="hint-touch">Use ‹ ›</span> to reorder · {orderHint ?? "photos flow through your scenes in this order"}</p>}
     </aside>
   );
 }

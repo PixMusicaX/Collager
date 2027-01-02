@@ -99,7 +99,7 @@ export const STILL_VIDEO_CAP = 20;
 export type VibeId = "natural" | "film" | "dream" | "mono" | "velvet";
 export type PaceId = "chill" | "groove" | "snap";
 
-export type ModeId = "reel" | "still" | "nest";
+export type ModeId = "reel" | "still" | "nest" | "travel";
 
 /** Weather in the Royal HUD (shared with lib/phantom). */
 export type PhantomWeather = "sun" | "cloud" | "rain" | "snow";
@@ -149,11 +149,63 @@ export interface NestSettings {
   photos: Record<string, NestPhoto>;
 }
 
-/** Output frame size: Nest can be portrait, square or landscape; everything else is 1080×1920. */
-export function frameSize(p: Pick<Project, "mode" | "nest">): { w: number; h: number } {
-  if (p.mode === "nest") {
-    if (p.nest.aspect === "square") return { w: 1080, h: 1080 };
-    if (p.nest.aspect === "landscape") return { w: 1920, h: 1080 };
+export type TravelMapStyle = "paper" | "mist" | "sea" | "night";
+/** The shape a photo is cropped to; "auto" keeps the photo's own. */
+export type PhotoShape = "auto" | "square" | "portrait" | "landscape";
+
+export interface TravelPhoto {
+  /** Where it was taken; unset = left out of the slideshow. */
+  loc?: { lat: number; lng: number };
+  /** Whether the location came from the photo's own GPS or was set by hand. */
+  source?: "photo" | "manual";
+  /** The name shown at its stop. */
+  place?: string;
+  /** When it was taken (for sorting), from the photo. */
+  takenAt?: number;
+  /** Overrides the page's default shape. */
+  shape?: PhotoShape;
+  /** Size multiplier for this photo. */
+  size?: number;
+  /** Which part shows when cropped, along the cropped direction (0..1; 0.5 = centred). */
+  crop?: number;
+}
+
+/** Travel: a slideshow over a faded map that moves along the route from stop to stop. */
+export interface TravelSettings {
+  aspect: NestAspect;
+  shape: PhotoShape;
+  /** Photo size multiplier. */
+  size: number;
+  tilt: boolean;
+  style: TravelMapStyle;
+  /** How far the map sinks back, 0..1. */
+  fade: number;
+  towns: boolean;
+  /** OpenStreetMap street tiles (the only thing that leaves the device: which area to draw). */
+  streets: boolean;
+  /** How close the map sits at each stop, 1 = automatic. */
+  zoom: number;
+  /** Open and close on the whole route. */
+  overview: boolean;
+  line: "dashed" | "solid" | "dotted";
+  curved: boolean;
+  /** null = the map style's own colour. */
+  routeColor: string | null;
+  labels: boolean;
+  title: string;
+  subtitle: string;
+  /** Seconds each photo shows, and seconds to travel to the next stop (far ones take longer). */
+  perPhoto: number;
+  perLeg: number;
+  photos: Record<string, TravelPhoto>;
+}
+
+/** Output frame size: Nest and Travel can be portrait, square or landscape; everything else is 1080×1920. */
+export function frameSize(p: Pick<Project, "mode" | "nest" | "travel">): { w: number; h: number } {
+  if (p.mode === "nest" || p.mode === "travel") {
+    const { aspect } = p[p.mode];
+    if (aspect === "square") return { w: 1080, h: 1080 };
+    if (aspect === "landscape") return { w: 1920, h: 1080 };
   }
   return { w: REEL_W, h: REEL_H };
 }
@@ -172,6 +224,7 @@ export interface Project {
   mode: ModeId;
   still: StillSettings;
   nest: NestSettings;
+  travel: TravelSettings;
   /** Export frame rate. */
   fps: FrameRate;
   structure: ReelStructure;
